@@ -37,3 +37,5 @@
 .bb-preview-title{min-width:0}
 .bb-creator-byline{font-size:.78rem;color:#aab3c7;margin-top:3px;overflow-wrap:anywhere}
 .bb-creator-byline strong{color:#dce3f3;font-weight:600}
+
+.bb-detail-image{display:block;width:auto;max-width:100%;max-height:520px;height:auto;object-fit:contain;margin:10px 0;border-radius:8px}
