@@ -6,6 +6,7 @@ import { processDroppedFiles } from '../../../../script.js';
   var KEY = 'botbooru-library-v1';
   var state = { token: '', user: null, posts: [], query: '', sort: 'latest', timeWindow: 'all', dateFrom: '', dateTo: '', nsfw: false, nsfl: false, nameMode: 'listing', gridSize: 'normal', showTags: true, confirmImport: false, hideImported: false, searchMode: 'normal', uploader: '', uploaderName: '', blacklist: [], savedBots: [], collections: [{ id: 'saved', name: 'Saved' }], activeCollection: 'saved', searchHistory: [], offset: 0, loading: false, hasMore: true };
   var importingIds = new Set();
+  var importedNamesCache = null;
   var uploaderCache = new Map();
   var uploaderLookupBusy = false;
   try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.hideImported = saved.hideImported === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateFrom || '') ? saved.dateFrom : (/^\d{4}-\d{2}$/.test(saved.dateFrom || '') ? '01/' + saved.dateFrom.slice(5,7) + '/' + saved.dateFrom.slice(0,4) : ''); state.dateTo = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateTo || '') ? saved.dateTo : (/^\d{4}-\d{2}$/.test(saved.dateTo || '') ? String(new Date(Date.UTC(Number(saved.dateTo.slice(0,4)), Number(saved.dateTo.slice(5,7)), 0)).getUTCDate()).padStart(2,'0') + '/' + saved.dateTo.slice(5,7) + '/' + saved.dateTo.slice(0,4) : ''); state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; state.collections = Array.isArray(saved.collections) ? saved.collections.filter(function(c){return c && typeof c.id === 'string' && typeof c.name === 'string' && c.name.trim();}).slice(0,50) : [{id:'saved',name:'Saved'}]; if (!state.collections.some(function(c){return c.id==='saved';})) state.collections.unshift({id:'saved',name:'Saved'}); state.savedBots = Array.isArray(saved.savedBots) ? saved.savedBots.filter(function(x){return x && x.post && x.post.id != null;}).slice(0,500).map(function(x){return {id:String(x.id || x.post.id),post:x.post,collections:Array.isArray(x.collections)?x.collections.filter(function(id){return state.collections.some(function(c){return c.id===id;});}):['saved']};}) : []; state.activeCollection = state.collections.some(function(c){return c.id===saved.activeCollection;}) ? saved.activeCollection : 'saved'; state.searchHistory = Array.isArray(saved.searchHistory) ? saved.searchHistory.filter(function(x){return x && typeof x.query === 'string' && ['normal','tags','uploader'].includes(x.mode);}).slice(0,20) : []; } catch (_) {}
@@ -711,14 +712,16 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function passesBlacklist(post) { var tags = normalizedTags(post); return !state.blacklist.some(function(blocked){ return tags.indexOf(String(blocked).toLowerCase()) !== -1; }); }
   function importedCharacterNames() {
+    if (importedNamesCache) return importedNamesCache;
     try {
       var context = window.SillyTavern && typeof window.SillyTavern.getContext === 'function' ? window.SillyTavern.getContext() : null;
       var characters = context && Array.isArray(context.characters) ? context.characters : [];
-      return new Set(characters.map(function(character){
+      importedNamesCache = new Set(characters.map(function(character){
         var name = character && (character.name || (character.data && character.data.name));
         return String(name || '').trim().toLocaleLowerCase();
       }).filter(Boolean));
-    } catch (_) { return new Set(); }
+      return importedNamesCache;
+    } catch (_) { importedNamesCache = new Set(); return importedNamesCache; }
   }
   function passesImportedFilter(post) {
     if (!state.hideImported) return true;
@@ -728,6 +731,7 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map(normalizeTagQuery); if (!wanted.length) return true; var tags = normalizedTags(post).map(normalizeTagQuery); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
   function render() {
+    importedNamesCache = null;
     var grid=document.getElementById('bbl-grid'); if(!grid)return;
     grid.className='bb-grid bb-grid-'+state.gridSize;
     var visiblePosts=state.posts.filter(function(p){return passesBlacklist(p)&&passesTagQuery(p)&&passesDateRange(p)&&passesImportedFilter(p);});
@@ -1123,6 +1127,8 @@ import { processDroppedFiles } from '../../../../script.js';
       if (!host || !host.api || !host.api.characterCards || !host.api.characterCards.stageFromUrl) throw new Error('TauriTavern import API unavailable');
       var staged = await host.api.characterCards.stageFromUrl(BASE + '/download/png/' + encodeURIComponent(p.id));
       await processDroppedFiles([staged]);
+      importedNamesCache = null;
+      render();
       status('Imported ' + (p.character_name || p.id));
     } catch(e) {
       status('Import failed: ' + e.message, true);
@@ -1169,6 +1175,7 @@ import { processDroppedFiles } from '../../../../script.js';
         try {
           var staged=await host.api.characterCards.stageFromUrl(BASE+'/download/png/'+encodeURIComponent(id));
           await processDroppedFiles([staged]);
+          importedNamesCache = null;
           completed++;
         } catch(e) {
           failed.push((displayName(p)||id)+': '+(e&&e.message?e.message:'Unknown error'));
