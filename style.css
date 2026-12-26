@@ -38,9 +38,19 @@
 #bbl-overlay .bb-card-open{display:block;width:100%;min-width:0;flex:1;padding:0 0 8px;border:0;background:none;text-align:left}
 #bbl-overlay .bb-card-image{display:block;position:relative;aspect-ratio:3/4;background:var(--raise)}
 #bbl-overlay .bb-card-image img{width:100%;height:100%;object-fit:cover;object-position:top}
-#bbl-overlay .bb-card strong,#bbl-overlay .bb-card small{display:block;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#bbl-overlay .bb-card strong{margin-top:8px}
-#bbl-overlay .bb-card small{color:var(--muted);font-size:.75rem}
+#bbl-overlay .bb-card strong{display:block;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:8px}
+#bbl-overlay .bb-card-tags{display:flex;flex-wrap:wrap;gap:4px;padding:7px 8px 0}
+#bbl-overlay .bb-tag{display:inline-block;max-width:100%;padding:2px 6px;border:1px solid transparent;border-radius:6px;color:#ffffffef;font-size:.68rem;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bbl-overlay .bb-tag-writer{border-color:#fb923c59;background:#f9731633}
+#bbl-overlay .bb-tag-artist{border-color:#f8717159;background:#ef444433}
+#bbl-overlay .bb-tag-characters{border-color:#4ade8059;background:#22c55e33;font-weight:700}
+#bbl-overlay .bb-tag-copyright{border-color:#f472b659;background:#ec489933}
+#bbl-overlay .bb-tag-scenarios{border-color:#34d39959;background:#10b98133}
+#bbl-overlay .bb-tag-general,#bbl-overlay .bb-tag-settings,#bbl-overlay .bb-tag-activities{border-color:#60a5fa59;background:#3b82f633}
+#bbl-overlay .bb-tag-meta{border-color:#c084fc59;background:#a855f733}
+#bbl-overlay .bb-tag-nsfl{border-color:#a8a29e59;background:#78716c33}
+#bbl-overlay .bb-tag-languages{border-color:#2dd4bf59;background:#14b8a633}
+#bbl-overlay .bb-tag-fallback{border-color:#60a5fa59;background:#3b82f633}
 #bbl-overlay .bb-card>.bb-btn{margin:0 8px;min-height:40px}
 #bbl-overlay .bb-empty{grid-column:1/-1;text-align:center;color:var(--muted)}
 #bbl-overlay .bb-scroll-sentinel{padding:16px;text-align:center;color:var(--muted);font-size:.8rem}
@@ -64,7 +74,7 @@
 #bbl-overlay .bb-preview-art{position:relative}
 #bbl-overlay .bb-preview-art img{display:block;width:100%;max-height:52dvh;object-fit:contain;border-radius:16px}
 #bbl-overlay .bb-preview-tags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#bbl-overlay .bb-preview-tags span{padding:4px 10px;border-radius:99px;background:var(--raise);font-size:.78rem}
+#bbl-overlay .bb-preview-tags .bb-tag{padding:4px 10px;border-radius:99px;font-size:.78rem}
 #bbl-overlay .bb-preview-muted,#bbl-overlay .bb-creator-byline{color:var(--muted);font-size:.82rem}
 #bbl-overlay .bb-uploader-link{padding:0;border:0;background:none;color:#b4bcff;text-decoration:underline}
 #bbl-overlay .bb-detail-field{margin-top:8px;padding:0 14px;border-radius:14px;background:var(--card)}
