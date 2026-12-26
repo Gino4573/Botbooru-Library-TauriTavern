@@ -102,6 +102,11 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!modal.classList.contains('bb-open')) return;
     var card = full.data || full.character || full.card || full;
     var name = full.character_name || full.name || p.character_name || p.name || ('Character ' + p.id);
+    var creatorData = full.creator || full.user || full.author || p.creator || p.user || p.author || null;
+    var creator = '';
+    if (typeof creatorData === 'string') creator = creatorData;
+    else if (creatorData && typeof creatorData === 'object') creator = creatorData.username || creatorData.name || creatorData.display_name || creatorData.handle || '';
+    creator = creator || detailValue(full, ['creator_name', 'username', 'author_name', 'uploaded_by']) || detailValue(p, ['creator_name', 'username', 'author_name', 'uploaded_by']);
     var fields = [
       { label: 'Description', value: detailValue(card, ['description', 'description_text']) || detailValue(p, ['description', 'description_excerpt', 'tagline']) },
       { label: 'Scenario', value: detailValue(card, ['scenario']) || detailValue(p, ['scenario', 'scenario_excerpt']) },
@@ -119,7 +124,7 @@ import { processDroppedFiles } from '../../../../script.js';
         (field.value ? '<div class="bb-detail-text">' + esc(field.value) + '</div>' : '<p class="bb-preview-muted">Not provided in the available card data.</p>') + '</section>';
     }).join('');
     modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
-      '<header class="bb-preview-head"><h2>' + esc(name) + '</h2><button class="bb-btn" data-preview-close>Close</button></header>' +
+      '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (creator ? '<div class="bb-creator-byline">Created by <strong>' + esc(creator) + '</strong></div>' : '<div class="bb-creator-byline bb-preview-muted">Creator not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
       '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
       '<p class="bb-token-total">Total: about ' + totalTokens.toLocaleString() + ' tokens across these fields</p>' +
