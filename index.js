@@ -31,7 +31,7 @@ import { processDroppedFiles } from '../../../../script.js';
     return promise;
   }
   async function discoverUploaderNames() {
-    if (uploaderLookupBusy || state.searchMode !== 'uploader') return;
+    if (uploaderLookupBusy) return;
     uploaderLookupBusy = true;
     try {
       var ids = Array.from(new Set(state.posts.map(function(p){ return p.uploader_id || p.uploaderId || ''; }).filter(Boolean).map(String))).slice(0, 30);
@@ -93,8 +93,14 @@ import { processDroppedFiles } from '../../../../script.js';
     try {
       var rows = [];
       if (state.searchMode === 'uploader') {
-        var match = String(state.uploader || state.query || '').trim().match(/(?:profile\/)?(\d+)\/?$/);
-        if (!match) throw new Error('Inserisci il link del profilo Botbooru o l’ID numerico dell’uploader.');
+        var rawUploader = String(state.uploader || state.query || '').trim();
+        var match = rawUploader.match(/(?:profile\/)?(\d+)\/?$/);
+        if (!match) {
+          var candidates = Array.from(uploaderCache.values()).filter(function(u){return u && typeof u.then !== 'function' && String(u.username || '').toLowerCase() === rawUploader.toLowerCase();});
+          if (candidates.length === 1) match = [rawUploader, candidates[0].id];
+          else if (candidates.length > 1) throw new Error('Nome non univoco: scegli il profilo tramite ID.');
+        }
+        if (!match) throw new Error('Nome uploader non trovato tra gli utenti già individuati. Cerca prima alcune card in modalità Name / text, poi seleziona il nome suggerito.');
         var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'downloads' ? 'downloads' : 'latest' });
         var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
         rows = Array.isArray(userData.uploads) ? userData.uploads : [];
@@ -116,6 +122,7 @@ import { processDroppedFiles } from '../../../../script.js';
         state.hasMore = rows.length === 30;
       }
       render();
+      discoverUploaderNames();
       var visibleCount = state.posts.filter(function(p){return passesBlacklist(p) && passesTagQuery(p);}).length;
       status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? ' · scroll for more' : ' · end of results'));
     } catch (e) { requestFailed = true; status('Botbooru: ' + e.message, true); }
