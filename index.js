@@ -84,9 +84,9 @@ import { processDroppedFiles } from '../../../../script.js';
     var source = String(value || '');
     var images = [];
     // Support standard Markdown images and Botbooru's escaped/nested link form.
-    source = source.replace(/!\\[([^\\]]*)\\]\\s*\\?\\(\\s*(?:\\[)?(https?:\\/\\/[^\\s)\\]]+)(?:\\]\\((https?:\\/\\/[^)\\s]+)\\))?\\s*\\?\\)/gi, function(match, alt, firstUrl, linkedUrl) {
+    source = source.replace(/!\[([^\]]*)\]\s*\\?\(\s*(?:\[)?(https?:\/\/[^\s)\]]+)(?:\]\((https?:\/\/[^)\s]+)\))?\\?\)/gi, function(match, alt, firstUrl, linkedUrl) {
       var url = linkedUrl || firstUrl;
-      if (!/^https?:\\/\\//i.test(url)) return match;
+      if (!/^https?:\/\//i.test(url)) return match;
       var index = images.length;
       images.push('<img class="bb-detail-image" src="' + esc(url) + '" alt="' + esc(alt || 'Embedded image') + '" loading="lazy" referrerpolicy="no-referrer">');
       return '__BB_EMBEDDED_IMAGE_' + index + '__';
