@@ -4,12 +4,12 @@ import { processDroppedFiles } from '../../../../script.js';
   'use strict';
   var BASE = 'https://botbooru.com';
   var KEY = 'botbooru-library-v1';
-  var state = { token: '', user: null, posts: [], query: '', sort: 'latest', timeWindow: 'all', nsfw: false, nsfl: false, nameMode: 'listing', gridSize: 'normal', showTags: true, confirmImport: false, searchMode: 'normal', uploader: '', uploaderName: '', blacklist: [], offset: 0, loading: false, hasMore: true };
+  var state = { token: '', user: null, posts: [], query: '', sort: 'latest', timeWindow: 'all', dateFrom: '', dateTo: '', nsfw: false, nsfl: false, nameMode: 'listing', gridSize: 'normal', showTags: true, confirmImport: false, searchMode: 'normal', uploader: '', uploaderName: '', blacklist: [], offset: 0, loading: false, hasMore: true };
   var importingIds = new Set();
   var uploaderCache = new Map();
   var uploaderLookupBusy = false;
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, timeWindow: state.timeWindow, searchMode: state.searchMode, uploader: state.uploader, blacklist: state.blacklist })); } catch (_) {} }
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\\d{4}-\\d{2}$/.test(saved.dateFrom || '') ? saved.dateFrom : ''; state.dateTo = /^\\d{4}-\\d{2}$/.test(saved.dateTo || '') ? saved.dateTo : ''; state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, timeWindow: state.timeWindow, dateFrom: state.dateFrom, dateTo: state.dateTo, searchMode: state.searchMode, uploader: state.uploader, blacklist: state.blacklist })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
@@ -164,12 +164,27 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!keys.length) return rows;
     return rows.slice().sort(function(a,b){ return metricValue(b, keys) - metricValue(a, keys); });
   }
+  function passesDateRange(post) {
+    if (state.timeWindow !== 'specific') return true;
+    var created = post && (post.created_at || post.createdAt || post.uploaded_at);
+    if (!created) return false;
+    var timestamp = new Date(created).getTime();
+    if (!Number.isFinite(timestamp)) return false;
+    var from = state.dateFrom ? Date.UTC(Number(state.dateFrom.slice(0,4)), Number(state.dateFrom.slice(5,7)) - 1, 1) : null;
+    var to = state.dateTo ? Date.UTC(Number(state.dateTo.slice(0,4)), Number(state.dateTo.slice(5,7)), 1) - 1 : null;
+    return (from === null || timestamp >= from) && (to === null || timestamp <= to);
+  }
+  function validSpecificDateRange() {
+    if (state.timeWindow !== 'specific') return true;
+    if (!state.dateFrom || !state.dateTo) return false;
+    return state.dateFrom <= state.dateTo;
+  }
   function passesBlacklist(post) { var tags = normalizedTags(post); return !state.blacklist.some(function(blocked){ return tags.indexOf(String(blocked).toLowerCase()) !== -1; }); }
   function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map(normalizeTagQuery); if (!wanted.length) return true; var tags = normalizedTags(post).map(normalizeTagQuery); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
   function render() {
     var grid = document.getElementById('bbl-grid'); if (!grid) return;
     grid.className = 'bb-grid bb-grid-' + state.gridSize;
-    var visiblePosts = state.posts.filter(function(p){ return passesBlacklist(p) && passesTagQuery(p); });
+    var visiblePosts = state.posts.filter(function(p){ return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p); });
     grid.innerHTML = visiblePosts.map(function (p) {
       var id = esc(p.id), name = esc(displayName(p) || ('Character ' + id)), img = preview(p);
       var isNsfl = hasTag(p, 'nsfl');
@@ -186,7 +201,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (state.loading || (!reset && !state.hasMore)) return;
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
-    if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
+    if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'The start month must be before or equal to the end month.' : 'Choose both a start and end month for Specific date.', true); return; }\n    if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
       // Keep pagination disabled until the user supplies a real tag query.
       state.hasMore = false;
       if (reset) {
@@ -237,7 +252,7 @@ import { processDroppedFiles } from '../../../../script.js';
       }
       render();
       discoverUploaderNames();
-      var visibleCount = state.posts.filter(function(p){return passesBlacklist(p) && passesTagQuery(p);}).length;
+      var visibleCount = state.posts.filter(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);}).length;
       status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? ' · scroll for more' : ' · end of results'));
     } catch (e) { requestFailed = true; status('Botbooru: ' + e.message, true); }
     finally {
@@ -561,7 +576,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var launchLogo = document.createElement('img'); launchLogo.src = BASE + '/favicon.ico'; launchLogo.alt = 'Botbooru'; launchLogo.draggable = false; b.appendChild(launchLogo);
     b.addEventListener('click', open);
     var root = document.createElement('div'); root.id = 'bbl-overlay'; root.className = 'bb-overlay bb-hidden';
-    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option></select></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
+    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option><option value="specific">Specific date</option></select></div><div class="bb-date-range bb-hidden" id="bbl-date-range"><label>From<input type="month" id="bbl-date-from" aria-label="From month and year" placeholder="MM / YYYY"></label><span>to</span><label>To<input type="month" id="bbl-date-to" aria-label="To month and year" placeholder="MM / YYYY"></label></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
     document.body.appendChild(root);
     document.getElementById('bbl-close').onclick = function(){root.classList.add('bb-hidden');};
     var settings = document.getElementById('bbl-settings');
@@ -571,13 +586,16 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-account').onclick = loginDialog; document.getElementById('bbl-login-close').onclick = function(){document.getElementById('bbl-login').classList.add('bb-hidden');};
     document.getElementById('bbl-signin').onclick = login; document.getElementById('bbl-logout').onclick = function(){state.token='';state.user=null;persist();document.getElementById('bbl-login-status').textContent='Logged out';};
     document.getElementById('bbl-sort').value = state.sort;
-    document.getElementById('bbl-time-window').value = state.timeWindow;
+    document.getElementById('bbl-time-window').value = state.timeWindow;\n    document.getElementById('bbl-date-from').value = state.dateFrom;\n    document.getElementById('bbl-date-to').value = state.dateTo;
     function syncSortControls(){
       var uploaderMode = state.searchMode === 'uploader';
       var sortEl = document.getElementById('bbl-sort');
       Array.from(sortEl.options).forEach(function(opt){ opt.disabled = uploaderMode && !['latest','favorites','views','downloads'].includes(opt.value); });
       if (uploaderMode && !['latest','favorites','views','downloads'].includes(state.sort)) { state.sort='latest'; sortEl.value='latest'; }
-      document.getElementById('bbl-time-window').disabled = uploaderMode || !['favorites','views','downloads'].includes(state.sort);
+      var timeEl = document.getElementById('bbl-time-window');
+      Array.from(timeEl.options).forEach(function(opt){ opt.disabled = uploaderMode || (['day','week','month'].includes(opt.value) && !['favorites','views','downloads'].includes(state.sort)); });
+      timeEl.disabled = uploaderMode;
+      document.getElementById('bbl-date-range').classList.toggle('bb-hidden', state.timeWindow !== 'specific' || uploaderMode);
     }
     syncSortControls();
     document.getElementById('bbl-search-mode').value = state.searchMode;
@@ -627,7 +645,34 @@ import { processDroppedFiles } from '../../../../script.js';
     });
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
     document.getElementById('bbl-sort').onchange = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=this.value;syncSortControls();persist();search(true);};
-    document.getElementById('bbl-time-window').onchange = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.timeWindow=this.value;persist();search(true);};
+    document.getElementById('bbl-time-window').onchange = function(){
+      state.query=document.getElementById('bbl-query').value.trim();
+      state.uploader=state.searchMode==='uploader'?state.query:'';
+      state.timeWindow=this.value;
+      syncSortControls();
+      persist();
+      if (state.timeWindow === 'specific' && !validSpecificDateRange()) {
+        status(state.dateFrom && state.dateTo ? 'The start month must be before or equal to the end month.' : 'Choose both a start and end month for Specific date.');
+        render();
+        return;
+      }
+      search(true);
+    };
+    function updateSpecificDate(which, value) {
+      state[which] = value || '';
+      persist();
+      if (state.timeWindow !== 'specific') return;
+      if (!validSpecificDateRange()) {
+        status(state.dateFrom && state.dateTo ? 'The start month must be before or equal to the end month.' : 'Choose both a start and end month for Specific date.');
+        render();
+        return;
+      }
+      state.query=document.getElementById('bbl-query').value.trim();
+      state.uploader=state.searchMode==='uploader'?state.query:'';
+      search(true);
+    }
+    document.getElementById('bbl-date-from').onchange = function(){ updateSpecificDate('dateFrom', this.value); };
+    document.getElementById('bbl-date-to').onchange = function(){ updateSpecificDate('dateTo', this.value); };
     document.getElementById('bbl-nsfw').checked = state.nsfw;
     document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);};
     document.getElementById('bbl-nsfl').checked = state.nsfl;
