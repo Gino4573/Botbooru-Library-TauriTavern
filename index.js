@@ -904,7 +904,7 @@ import { processDroppedFiles } from '../../../../script.js';
       '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }).length ? tags.filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }).map(tagMarkup).join('') : '<span>No tags</span>') + '</div>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p></div></div>' +
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></div>' +
-      '<footer class="bb-preview-foot"><div class="bb-preview-actions"><button class="bb-btn bb-save-btn" data-preview-save="' + esc(p.id) + '">Save to collection</button><button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">' + esc(p.id) + '">Import character</button></footer></section>';
+      '<footer class="bb-preview-foot"><div class="bb-preview-actions"><button class="bb-btn bb-save-btn" data-preview-save="' + esc(p.id) + '">Save to collection</button><button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></footer></section>';
     modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
     modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
     modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
