@@ -128,3 +128,9 @@
 }
 
 .bb-uploader-link{display:inline;padding:0;border:0;background:transparent;color:#aebcff;font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.bb-uploader-link:active{opacity:.75}
+
+
+/* Uploader suggestions stay inline, wrap within the panel, and only appear in Uploader mode. */
+.bb-uploader-suggestions{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;max-height:92px;overflow-y:auto;overflow-x:hidden;padding:7px 2px;margin-top:5px}
+.bb-uploader-chip{display:inline-block;max-width:100%;min-width:0;padding:6px 10px;border:1px solid #48516a;border-radius:999px;background:#242a39;color:#e5e9f4;font:inherit;font-size:.82rem;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.bb-uploader-chip:active{background:#39445d}
