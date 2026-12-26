@@ -130,7 +130,7 @@ import { processDroppedFiles } from '../../../../script.js';
     return rows.slice().sort(function(a,b){ return metricValue(b, keys) - metricValue(a, keys); });
   }
   function passesBlacklist(post) { var tags = normalizedTags(post); return !state.blacklist.some(function(blocked){ return tags.indexOf(String(blocked).toLowerCase()) !== -1; }); }
-  function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean); if (!wanted.length) return true; var tags = normalizedTags(post); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
+  function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean).map(normalizeTagQuery); if (!wanted.length) return true; var tags = normalizedTags(post).map(normalizeTagQuery); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
   function render() {
     var grid = document.getElementById('bbl-grid'); if (!grid) return;
     grid.className = 'bb-grid bb-grid-' + state.gridSize;
