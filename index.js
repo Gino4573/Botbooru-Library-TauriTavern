@@ -271,9 +271,9 @@ import { processDroppedFiles } from '../../../../script.js';
     var images = [];
     // Accept standard Markdown images and Botbooru's legacy ?(URL) variant.
     // Keep URLs restricted to http(s), and escape all surrounding user text.
-    source = source.replace(/!\\[([^\\]]*)\\]\\s*\\??\\(\\s*<?(https?:\\/\\/[^\\s)>]+)>?(?:\\s+["'][^"']*["'])?\\s*\\)/gi, function(match, alt, url) {
+    source = source.replace(/!\[([^\]]*)\]\s*\??\(\s*<?(https?:\/\/[^\s)>]+)>?(?:\s+["'][^"']*["'])?\s*\)/gi, function(match, alt, url) {
       url = String(url || '').replace(/[.,;]+$/, '');
-      if (!/^https?:\\/\\//i.test(url)) return match;
+      if (!/^https?:\/\//i.test(url)) return match;
       var index = images.length;
       images.push('<img class="bb-detail-image" src="' + esc(url) + '" alt="' + esc(alt || 'Embedded image') + '" loading="lazy" referrerpolicy="no-referrer">');
       return '__BB_EMBEDDED_IMAGE_' + index + '__';
