@@ -374,21 +374,30 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search-mode').value = state.searchMode;
     document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Username, profile URL or uploader ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
     document.getElementById('bbl-search-mode').onchange = function(){
+      var queryInput = document.getElementById('bbl-query');
+      var currentQuery = queryInput.value.trim();
       state.searchMode=this.value;
+      state.query=currentQuery;
+      state.uploader=state.searchMode==='uploader'?currentQuery:'';
+      state.uploaderName='';
       syncSeg();
       syncSortControls();
-      state.query='';
-      state.uploader='';
-      state.posts=[];
-      state.offset=0;
-      state.hasMore=false;
-      state.total=0;
-      document.getElementById('bbl-query').value='';
       persist();
-      render();
-      document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Username, profile URL or uploader ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
+      queryInput.placeholder=state.searchMode==='uploader'?'Username, profile URL or uploader ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
       renderUploaderSuggestions();
-      if(state.searchMode==='tags') status('Enter at least one tag to search.');
+      // Search immediately when the new mode has enough information.
+      // Keep the current gallery visible when Tags or Uploader is still empty.
+      if (state.searchMode==='tags' && !currentQuery) {
+        status('Enter at least one tag to search.');
+        render();
+        return;
+      }
+      if (state.searchMode==='uploader' && !currentQuery) {
+        status('Enter an uploader username or profile ID.');
+        render();
+        return;
+      }
+      search(true);
     };
     syncSeg();
     document.getElementById('bbl-seg').onclick = function(e){ var b = e.target.closest('[data-mode]'); var sel = document.getElementById('bbl-search-mode'); if (!b || b.getAttribute('data-mode') === state.searchMode) return; sel.value = b.getAttribute('data-mode'); sel.onchange(); };
