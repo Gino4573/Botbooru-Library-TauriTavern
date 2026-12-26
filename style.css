@@ -126,3 +126,5 @@
   outline:2px solid #aab7ff!important;
   outline-offset:3px!important;
 }
+
+.bb-uploader-link{display:inline;padding:0;border:0;background:transparent;color:#aebcff;font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}.bb-uploader-link:active{opacity:.75}
