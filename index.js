@@ -84,7 +84,35 @@ import { processDroppedFiles } from '../../../../script.js';
     var card = p.card_name || p.character_name || p.name || p.title;
     return state.nameMode === 'card' ? (card || listing) : (listing || card);
   }
-  function normalizedTags(post) { return (post.tags || []).map(function(t){ return String(typeof t === 'string' ? t : (t && t.name) || '').toLowerCase(); }).filter(Boolean); }
+  function normalizedTags(post) {
+    return (post.tags || []).map(function(t){
+      if (typeof t === 'string') return t.toLowerCase();
+      if (!t) return '';
+      var name = String(t.name || '').toLowerCase();
+      var category = String(t.category || t.type || '').toLowerCase();
+      if (!name) return '';
+      return category && name.indexOf(category + ':') !== 0 ? category + ':' + name : name;
+    }).filter(Boolean);
+  }
+  function metricValue(post, keys) {
+    var sources = [post, post && post.stats, post && post.statistics, post && post.metrics];
+    for (var i = 0; i < sources.length; i++) {
+      var source = sources[i];
+      if (!source) continue;
+      for (var j = 0; j < keys.length; j++) {
+        var value = Number(source[keys[j]]);
+        if (Number.isFinite(value)) return value;
+      }
+    }
+    return 0;
+  }
+  function sortUploaderRows(rows) {
+    var keys = state.sort === 'views' ? ['views','view_count','views_count','viewCount'] :
+      state.sort === 'favorites' ? ['favorites','favorite_count','favorites_count','favoriteCount'] :
+      state.sort === 'downloads' ? ['downloads','download_count','downloads_count','downloadCount'] : [];
+    if (!keys.length) return rows;
+    return rows.slice().sort(function(a,b){ return metricValue(b, keys) - metricValue(a, keys); });
+  }
   function passesBlacklist(post) { var tags = normalizedTags(post); return !state.blacklist.some(function(blocked){ return tags.indexOf(String(blocked).toLowerCase()) !== -1; }); }
   function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean); if (!wanted.length) return true; var tags = normalizedTags(post); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
   function render() {
@@ -132,9 +160,9 @@ import { processDroppedFiles } from '../../../../script.js';
           else if (candidates.length > 1) throw new Error('Several users share that name. Search by profile ID instead.');
         }
         if (!match) throw new Error('Uploader not found yet. Browse some cards in Name mode first, then pick the suggested name.');
-        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'favorites' ? 'favorites' : state.sort === 'views' ? 'views' : state.sort === 'downloads' ? 'downloads' : 'latest' });
+        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: 'latest' });
         var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
-        rows = Array.isArray(userData.uploads) ? userData.uploads : [];
+        rows = Array.isArray(userData.uploads) ? sortUploaderRows(userData.uploads) : [];
         if (state.sort === 'random') rows = rows.slice().sort(function(){ return Math.random() - 0.5; });
         state.uploaderName = userData.username || ('#' + match[1]);
         state.total = Number(userData.uploads_list_total || 0);
