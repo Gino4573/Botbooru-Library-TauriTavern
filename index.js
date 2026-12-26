@@ -326,7 +326,7 @@ import { processDroppedFiles } from '../../../../script.js';
       { label: 'Personality', value: detailValue(card, ['personality']) || detailValue(p, ['personality', 'personality_excerpt']) },
       { label: 'First message', value: detailValue(card, ['first_mes', 'first_message', 'firstMessage']) || detailValue(p, ['first_mes', 'first_message']) }
     ];
-    var tags = sortedTags(normalizedTags({ tags: full.tags || p.tags || [] }).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }));
+    var tags = sortedTags(normalizedTags({ tags: full.tags || p.tags || [] }));
     var isNsfl = hasTag({tags:tags}, 'nsfl');
     var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
@@ -341,7 +341,7 @@ import { processDroppedFiles } from '../../../../script.js';
     modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
       '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (uploader ? '<div class="bb-creator-byline">Uploaded by ' + (uploaderId ? '<button type="button" class="bb-uploader-link" data-uploader-id="' + esc(uploaderId) + '">' + esc(uploader) + '</button>' : '<strong>' + esc(uploader) + '</strong>') + '</div>' : '<div class="bb-creator-byline bb-preview-muted">Uploader not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-body"><div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
-      '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(tagMarkup).join('') : '<span>No tags</span>') + '</div>' +
+      '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }).length ? tags.filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }).map(tagMarkup).join('') : '<span>No tags</span>') + '</div>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p></div></div>' +
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></div>' +
       '<footer class="bb-preview-foot"><button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></footer></section>';
