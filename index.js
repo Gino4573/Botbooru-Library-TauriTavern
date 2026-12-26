@@ -8,23 +8,27 @@ import { processDroppedFiles } from '../../../../script.js';
   var importingIds = new Set();
   var uploaderCache = new Map();
   var uploaderLookupBusy = false;
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateFrom || '') ? saved.dateFrom : (/^\d{4}-\d{2}$/.test(saved.dateFrom || '') ? '01/' + saved.dateFrom.slice(5,7) + '/' + saved.dateFrom.slice(0,4) : ''); state.dateTo = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateTo || '') ? saved.dateTo : (/^\d{4}-\d{2}$/.test(saved.dateTo || '') ? String(new Date(Date.UTC(Number(saved.dateTo.slice(0,4)), Number(saved.dateTo.slice(5,7)), 0)).getUTCDate()).padStart(2,'0') + '/' + saved.dateTo.slice(5,7) + '/' + saved.dateTo.slice(0,4) : ''); state.searchMode = 'normal'; state.uploader = ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, timeWindow: state.timeWindow, dateFrom: state.dateFrom, dateTo: state.dateTo, blacklist: state.blacklist })); } catch (_) {} }
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateFrom || '') ? saved.dateFrom : (/^\d{4}-\d{2}$/.test(saved.dateFrom || '') ? '01/' + saved.dateFrom.slice(5,7) + '/' + saved.dateFrom.slice(0,4) : ''); state.dateTo = /^\d{2}\/\d{2}\/\d{4}$/.test(saved.dateTo || '') ? saved.dateTo : (/^\d{4}-\d{2}$/.test(saved.dateTo || '') ? String(new Date(Date.UTC(Number(saved.dateTo.slice(0,4)), Number(saved.dateTo.slice(5,7)), 0)).getUTCDate()).padStart(2,'0') + '/' + saved.dateTo.slice(5,7) + '/' + saved.dateTo.slice(0,4) : ''); state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, timeWindow: state.timeWindow, dateFrom: state.dateFrom, dateTo: state.dateTo, searchMode: state.searchMode, uploader: state.uploader, blacklist: state.blacklist })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
     if (state.token) headers.set('Authorization', 'Bearer ' + state.token);
-    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body, signal: options.signal });
+    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body });
     var raw = await response.text(), data = {};
-    try { data = raw ? JSON.parse(raw) : {}; }
-    catch (_) {
-      if (/^\\s*<!doctype html|^\\s*<html/i.test(raw)) throw new Error('Botbooru returned an HTML page instead of JSON. Requests may be temporarily limited; wait a moment and retry.');
-      data = { detail: raw };
-    }
-    if (!response.ok) {
-      var message = data.detail || data.message || ('HTTP ' + response.status);
-      if (typeof message === 'string' && /<!doctype html|<html/i.test(message)) message = 'Botbooru temporarily returned an HTML page instead of JSON. Wait a moment and retry.';
-      throw new Error(message);
+    // A protection / rate-limit page comes back as HTML, not JSON. Never show it as an error text.
+    var isHtml = /^\s*<(!doctype|html|head|body)/i.test(raw);
+    if (!isHtml) { try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { detail: raw }; } }
+    if (isHtml || !response.ok) {
+      var status = response.status, detail = data.detail || data.message;
+      var blocked = isHtml || status === 429 || status === 503 || (status >= 520 && status <= 524);
+      var err = new Error(blocked
+        ? 'Botbooru is limiting or blocking requests right now (HTTP ' + status + '). Wait a minute, then try again.'
+        : (typeof detail === 'string' && detail ? detail.slice(0, 200) : ('HTTP ' + status)));
+      err.status = status; err.html = isHtml; err.rateLimited = blocked;
+      var retry = response.headers && response.headers.get ? Number(response.headers.get('Retry-After')) : 0;
+      if (retry > 0) err.retryAfter = retry;
+      throw err;
     }
     return data;
   }
@@ -176,14 +180,13 @@ import { processDroppedFiles } from '../../../../script.js';
   // favorited cards) is only used to decide WHICH tags to list as popular.
   // ---------------------------------------------------------------------------
   var TAG_PAGE_SIZE = 30;
-  // Keep the index deliberately gentle on Botbooru and its proxy.
-  var TAG_CORPUS_MAX_PAGES = 5;       // at most 150 cards to choose popular candidates
-  var TAG_COUNT_MAX_PAGES = 1;        // one page per tag; full pages are safely shown as "30+"
+  var TAG_CORPUS_MAX_PAGES = 20;      // ~600 most favorited cards scanned to pick popular candidates
+  var TAG_COUNT_MAX_PAGES = 40;       // ~1200 cards; beyond that a count is shown as "N+"
   var TAG_COUNT_TTL = 10 * 60 * 1000; // verified counts are reused for 10 minutes
-  var TAG_POPULAR_PER_CATEGORY = 5;
-  // Two paced lanes: faster than serial requests, without flooding the proxy.
-  var tagFetchQueues = [Promise.resolve(), Promise.resolve()];
-  var tagFetchLane = 0;
+  var TAG_POPULAR_PER_CATEGORY = 10;
+  var TAG_NET_MAX = 3;                // tag-index requests in flight at once
+  var TAG_NET_GAP = 180;              // ms between two request starts (about 5 per second at most)
+  var TAG_BACKOFF_DEFAULT = 30;       // seconds to stay quiet after Botbooru says "slow down"
   var TAG_SEARCH_MAX_ROWS = 12;
   var tagIndexRun = 0;
   var tagIndexCorpus = null;          // { sig, counts: Map(tag -> {tag, category, sample, fav}), total, ready }
@@ -217,28 +220,54 @@ import { processDroppedFiles } from '../../../../script.js';
     return !(categoryOf(tag) === 'nsfl' && !state.nsfl) && state.blacklist.indexOf(tag) < 0;
   }
 
+  // ---- request scheduler ----------------------------------------------------
+  // The index needs many small requests. They go through one queue that keeps a
+  // few in flight at a time, spaces them out, and goes completely quiet as soon as
+  // Botbooru answers "slow down". Leaving the index drops everything still queued,
+  // so a tapped tag's search is never stuck behind counting.
+  var tagNet = { active: 0, queue: [], lastStart: 0, pausedUntil: 0, timer: null, lastError: null };
+  function tagNetPaused() { return Date.now() < tagNet.pausedUntil; }
+  function tagNetPump() {
+    while (tagNet.active < TAG_NET_MAX && tagNet.queue.length) {
+      var wait = tagNet.lastStart + TAG_NET_GAP - Date.now();
+      if (wait > 0) { if (!tagNet.timer) tagNet.timer = setTimeout(function() { tagNet.timer = null; tagNetPump(); }, wait); return; }
+      var job = tagNet.queue.shift();
+      tagNet.active++; tagNet.lastStart = Date.now();
+      job.fn().then(job.resolve, function(e) {
+        if (e && e.rateLimited) tagNetBackoff(e);
+        job.reject(e);
+      }).then(function() { tagNet.active--; tagNetPump(); });
+    }
+  }
+  function tagNetBackoff(e) {
+    tagNet.pausedUntil = Date.now() + (e.retryAfter || TAG_BACKOFF_DEFAULT) * 1000;
+    tagNet.lastError = e;
+    tagNetCancel(e);   // nothing queued may hit the server during the pause
+  }
+  function tagNetCancel(reason) {
+    var pending = tagNet.queue.splice(0, tagNet.queue.length);
+    pending.forEach(function(job) { job.reject(reason || { cancelled: true }); });
+  }
+  function tagNetRun(fn) {
+    if (tagNetPaused()) return Promise.reject(tagNet.lastError || { rateLimited: true });
+    return new Promise(function(resolve, reject) { tagNet.queue.push({ fn: fn, resolve: resolve, reject: reject }); tagNetPump(); });
+  }
+
   // ---- fetching -------------------------------------------------------------
-  // Same endpoint and filters as the grid. One retry, because on a phone a single
-  // dropped request must not turn into a wrong number.
-  function fetchTagPage(q, offset, sort) {
+  // Same endpoint and filters as the grid. One retry for a dropped request, but
+  // never when Botbooru is rate-limiting or the index was closed.
+  async function fetchTagPage(q, offset, sort) {
     var params = new URLSearchParams({ q: q, sort: sort, limit: String(TAG_PAGE_SIZE), offset: String(offset) });
     if (!state.nsfw) params.set('sfw_only', 'true');
-    // Pace requests across two independent lanes to keep concurrency bounded.
-    var lane = tagFetchLane++ % tagFetchQueues.length;
-    var task = tagFetchQueues[lane].then(async function() {
-      await sleep(180);
-      for (var attempt = 0; ; attempt++) {
-        try {
-          var data = await api('/posts/?' + params.toString());
-          return Array.isArray(data) ? data : (data.posts || data.items || []);
-        } catch (e) {
-          if (attempt >= 1) throw e;
-          await sleep(1200);
-        }
+    for (var attempt = 0; ; attempt++) {
+      try {
+        var data = await tagNetRun(function() { return api('/posts/?' + params.toString()); });
+        return Array.isArray(data) ? data : (data.posts || data.items || []);
+      } catch (e) {
+        if (attempt >= 1 || (e && (e.rateLimited || e.cancelled))) throw e;
+        await sleep(600);
       }
-    });
-    tagFetchQueues[lane] = task.catch(function() {});
-    return task;
+    }
   }
 
   // Pages through /posts/. `complete` is true only when the end of the results was
@@ -311,7 +340,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!tagCountJobs.has(key)) {
       var job = (async function() {
         var q = [tag].concat(blacklistTerms()).join(' ');
-        var res = await crawlPosts(q, 'latest', { maxPages: TAG_COUNT_MAX_PAGES, batch: 1, probe: true });
+        var res = await crawlPosts(q, 'latest', { maxPages: TAG_COUNT_MAX_PAGES, batch: 3, probe: true });
         rememberTags(res.posts);
         var n = res.posts.filter(function(p) { return passesBlacklist(p) && matchesTag(p, tag); }).length;
         var info = { count: n, capped: !res.complete, at: Date.now() };
@@ -342,7 +371,7 @@ import { processDroppedFiles } from '../../../../script.js';
       if (hit) setCountEl(tag, hit); else todo.push(tag);
     });
     var done = 0;
-    return runLimited(todo, 2, async function(tag) {
+    return runLimited(todo, 3, async function(tag) {
       if (!isCurrent()) return;
       try { var info = await countTag(tag); if (isCurrent()) setCountEl(tag, info); }
       catch (_) { if (isCurrent()) setCountEl(tag, { failed: true }); }
@@ -395,7 +424,8 @@ import { processDroppedFiles } from '../../../../script.js';
     var summary = document.getElementById('bbl-tag-index-summary');
     if (!summary) return;
     var text = 'Popular tags · based on the most favorited cards · the number is how many bots have the tag.';
-    if (done < total) text += ' Counting ' + done + '/' + total + '…';
+    if (tagNetPaused()) text = 'Botbooru is limiting requests, so counting is paused. Close and reopen the index in a minute to continue.';
+    else if (done < total) text += ' Counting ' + done + '/' + total + '…';
     else if (failed) text += ' ' + failed + ' count' + (failed === 1 ? '' : 's') + ' could not load: close and reopen to retry.';
     summary.textContent = text;
   }
@@ -498,14 +528,20 @@ import { processDroppedFiles } from '../../../../script.js';
     else { listMode = ''; list.innerHTML = '<p class="bb-empty">Searching…</p>'; }
     if (q1.length >= 2) {
       try {
-        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 3, batch: 2 });
+        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 4, batch: 4 });
         if (run !== tagSearchRun) return;
         rememberTags(res.posts);
         collect();
       } catch (_) {}
     }
     if (run !== tagSearchRun) return;
-    if (!found.size) { listMode = ''; list.innerHTML = '<p class="bb-empty">No tag matches “' + esc(String(raw).trim()) + '”. Check the spelling or try a shorter word.</p>'; return; }
+    if (!found.size) {
+      listMode = '';
+      list.innerHTML = tagNetPaused()
+        ? '<p class="bb-empty">Botbooru is limiting requests right now, so this search could not run. Try again in a minute.</p>'
+        : '<p class="bb-empty">No tag matches “' + esc(String(raw).trim()) + '”. Check the spelling or try a shorter word.</p>';
+      return;
+    }
     renderTagResults(q1, found, run);
   }
 
@@ -530,7 +566,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!(input && input.value.trim())) list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
     try {
       var res = await crawlPosts(blacklistTerms().join(' '), 'favorites', {
-        maxPages: TAG_CORPUS_MAX_PAGES, batch: 2,
+        maxPages: TAG_CORPUS_MAX_PAGES, batch: 4,
         shouldStop: function() { return run !== tagIndexRun; },
         onProgress: function(n) { if (run === tagIndexRun && !(input && input.value.trim())) summary.textContent = 'Scanning cards… ' + n; }
       });
@@ -608,22 +644,10 @@ import { processDroppedFiles } from '../../../../script.js';
     }).join('') || '<p class="bb-empty">No characters to show. Try another search or check your filters.</p>';
   }
   var scrollObserver = null;
-  var activeSearchController = null;
-  var searchGeneration = 0;
   var lastAutoLoadScrollTop = -1;
   var dateScanPages = 0;
   async function search(reset) {
-    if (!reset && (state.loading || !state.hasMore)) return;
-    if (reset) {
-      searchGeneration++;
-      if (activeSearchController) activeSearchController.abort();
-      activeSearchController = new AbortController();
-      state.loading = false;
-    }
-    var requestGeneration = searchGeneration;
-    var requestController = activeSearchController || new AbortController();
-    activeSearchController = requestController;
-    function isCurrentSearch() { return requestGeneration === searchGeneration && !requestController.signal.aborted; }
+    if (state.loading || (!reset && !state.hasMore)) return;
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
     if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'Enter valid dates (GG/MM/AAAA), with From on or before To.' : 'Enter both dates as GG/MM/AAAA for Specific date.', true); return; }
@@ -653,8 +677,7 @@ import { processDroppedFiles } from '../../../../script.js';
         }
         if (!match) throw new Error('Uploader not found yet. Browse some cards in Name mode first, then pick the suggested name.');
         var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: 'latest' });
-        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString(), { signal: requestController.signal });
-        if (!isCurrentSearch()) return;
+        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
         rows = Array.isArray(userData.uploads) ? sortUploaderRows(userData.uploads) : [];
         if (state.sort === 'random') rows = rows.slice().sort(function(){ return Math.random() - 0.5; });
         state.uploaderName = userData.username || ('#' + match[1]);
@@ -671,14 +694,12 @@ import { processDroppedFiles } from '../../../../script.js';
         if (state.sort === 'curated') q.set('curated_sort', 'recent');
         if (!state.nsfw) q.set('sfw_only','true');
         q.set('include_lorebook_tokens', 'true');
-        var d = await api('/posts/?' + q.toString(), { signal: requestController.signal });
-        if (!isCurrentSearch()) return;
+        var d = await api('/posts/?' + q.toString());
         rows = Array.isArray(d) ? d : (d.posts || d.items || []);
         state.posts = state.posts.concat(rows);
         state.offset += rows.length;
         state.hasMore = rows.length === 30;
       }
-      if (!isCurrentSearch()) return;
       rememberTags(rows);
       render();
       discoverUploaderNames();
@@ -686,11 +707,8 @@ import { processDroppedFiles } from '../../../../script.js';
       status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? ' · searching older uploads…' : ' · scroll for more') : ' · end of results'));
       var resultSentinel = document.getElementById('bbl-sentinel');
       if (resultSentinel) resultSentinel.textContent = state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? 'Searching older uploads…' : 'Scroll to load more…') : 'End of results';
-    } catch (e) {
-      if (isCurrentSearch() && e.name !== 'AbortError') { requestFailed = true; status('Botbooru: ' + e.message, true); }
-    }
+    } catch (e) { requestFailed = true; if (e && e.rateLimited) tagNetBackoff(e); status('Botbooru: ' + e.message, true); }
     finally {
-      if (!isCurrentSearch()) return;
       state.loading = false;
       var sentinel = document.getElementById('bbl-sentinel');
       if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
@@ -1026,8 +1044,8 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-close').onclick = function(){root.classList.add('bb-hidden');};
     var tagIndex = document.getElementById('bbl-tag-index');
     document.getElementById('bbl-tag-index-open').onclick = function(){ tagIndex.classList.remove('bb-hidden'); renderTagIndex(); };
-    document.getElementById('bbl-tag-index-close').onclick = function(){ tagIndex.classList.add('bb-hidden'); };
-    tagIndex.onclick = function(e){ if(e.target === tagIndex) tagIndex.classList.add('bb-hidden'); };
+    document.getElementById('bbl-tag-index-close').onclick = function(){ tagIndex.classList.add('bb-hidden'); tagNetCancel(); };
+    tagIndex.onclick = function(e){ if(e.target === tagIndex) { tagIndex.classList.add('bb-hidden'); tagNetCancel(); } };
     var tagQueryInput = document.getElementById('bbl-tag-index-query');
     tagQueryInput.addEventListener('input', function(){ clearTimeout(tagSearchTimer); tagSearchTimer = setTimeout(function(){ runTagSearch(tagQueryInput.value); }, 300); });
     tagQueryInput.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tagSearchTimer); runTagSearch(tagQueryInput.value); } });
@@ -1045,6 +1063,7 @@ import { processDroppedFiles } from '../../../../script.js';
       document.getElementById('bbl-query').value = state.query;
       syncSeg();
       tagIndex.classList.add('bb-hidden');
+      tagNetCancel();
       persist();
       search(true);
     });
@@ -1074,11 +1093,6 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search-mode').onchange = function(){
       var queryInput = document.getElementById('bbl-query');
       var currentQuery = queryInput.value.trim();
-      // Cancel the previous mode's in-flight request before applying new filters.
-      searchGeneration++;
-      if (activeSearchController) activeSearchController.abort();
-      activeSearchController = null;
-      state.loading = false;
       state.searchMode=this.value;
       state.query=currentQuery;
       state.uploader=state.searchMode==='uploader'?currentQuery:'';
@@ -1189,7 +1203,7 @@ import { processDroppedFiles } from '../../../../script.js';
     sentinel.addEventListener('keydown', function(e){ if ((e.key === 'Enter' || e.key === ' ') && state.hasMore) { e.preventDefault(); loadNextFromSentinel(); } });
     document.getElementById('bbl-grid').addEventListener('click', function(e){var importButton=e.target.closest('[data-import]');var previewButton=e.target.closest('[data-preview]');var id=importButton ? importButton.getAttribute('data-import') : previewButton ? previewButton.getAttribute('data-preview') : null;if(!id)return;var p=state.posts.find(function(x){return String(x.id)===id;});if(!p)return;if(importButton)importPost(p,importButton);else showPreview(p);});
 
-    if (state.token) api('/auth/me').then(function(me){state.user=me;state.nsfl=me.show_nsfl===true;var t=document.getElementById('bbl-nsfl');if(t)t.checked=state.nsfl;persist();}).catch(function(){state.token='';state.user=null;state.nsfl=false;persist();var t=document.getElementById('bbl-nsfl');if(t)t.checked=false;});
+    if (state.token) api('/auth/me').then(function(me){state.user=me;state.nsfl=me.show_nsfl===true;var t=document.getElementById('bbl-nsfl');if(t)t.checked=state.nsfl;persist();}).catch(function(e){if(!e||!(e.status===401||(e.status===403&&!e.html)))return;state.token='';state.user=null;state.nsfl=false;persist();var t=document.getElementById('bbl-nsfl');if(t)t.checked=false;});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

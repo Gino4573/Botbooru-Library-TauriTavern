@@ -1,7 +1,7 @@
 {
   "display_name": "Botbooru Library",
   "author": "ChatGPT prototype",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Botbooru browser for TauriTavern: search, previews and character-card import.",
   "js": "index.js",
   "css": "style.css"
