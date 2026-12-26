@@ -67,7 +67,6 @@ import { processDroppedFiles } from '../../../../script.js';
     var text = String(value || '').trim();
     // Same estimate as Botbooru: about 4 characters per token.
     return Math.ceil(text.length / 4);
-    }, 0)));
   }
   function findOfficialTokenCount(objects) {
     // Botbooru's documented post metadata field is token_count.
