@@ -156,18 +156,53 @@ import { processDroppedFiles } from '../../../../script.js';
     { key: 'nsfl', label: 'NSFL' },
     { key: 'languages', label: 'Languages' }
   ];
-  function renderTagIndex(filter) {
+  var tagIndexLoading = false;
+  var tagIndexLoaded = false;
+  async function renderTagIndex() {
     var list = document.getElementById('bbl-tag-index-list');
     var summary = document.getElementById('bbl-tag-index-summary');
-    if (!list || !summary) return;
-    var query = String(filter || '').trim().toLowerCase();
-    var categories = TAG_INDEX_CATEGORIES.filter(function(item) {
-      return !query || item.label.toLowerCase().indexOf(query) !== -1 || item.key.indexOf(query) !== -1;
-    });
-    summary.textContent = 'Tag categories';
-    list.innerHTML = categories.map(function(item) {
-      return '<div class="bb-tag-index-category">' + tagMarkup(item.key) + '</div>';
-    }).join('') || '<p class="bb-empty">No categories match this search.</p>';
+    if (!list || !summary || tagIndexLoading) return;
+    if (tagIndexLoaded) return;
+    tagIndexLoading = true;
+    summary.textContent = 'Popular tags · based on the most favorited cards';
+    list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
+    try {
+      var params = new URLSearchParams({ q: '', sort: 'favorites', limit: '30', offset: '0' });
+      if (!state.nsfw) params.set('sfw_only', 'true');
+      var data = await api('/posts/?' + params.toString());
+      var posts = Array.isArray(data) ? data : (data.posts || data.items || []);
+      var counts = new Map();
+      posts.forEach(function(post) {
+        var unique = new Set(normalizedTags(post));
+        unique.forEach(function(tag) {
+          var category = tagCategory(tag);
+          if (category === 'nsfl' && !state.nsfl) return;
+          var item = counts.get(tag) || { tag: tag, category: category, count: 0 };
+          item.count++;
+          counts.set(tag, item);
+        });
+      });
+      var html = TAG_INDEX_CATEGORIES.map(function(category) {
+        var tags = Array.from(counts.values()).filter(function(item) {
+          return item.category === category.key || (category.key === 'characters' && item.category === 'character') ||
+            (category.key === 'scenarios' && item.category === 'scenario') ||
+            (category.key === 'languages' && item.category === 'language');
+        }).sort(function(a,b) { return b.count - a.count || a.tag.localeCompare(b.tag); }).slice(0, 12);
+        if (!tags.length) return '';
+        return '<section class="bb-tag-index-group"><h4>' + esc(category.label) + '</h4><div class="bb-tag-index-category">' +
+          tags.map(function(item) {
+            return '<button type="button" class="bb-tag-index-tag" data-index-tag="' + esc(item.tag) + '">' +
+              tagMarkup(item.tag) + '<small>' + item.count + '</small></button>';
+          }).join('') + '</div></section>';
+      }).join('');
+      list.innerHTML = html || '<p class="bb-empty">No tags were found in the popular cards.</p>';
+      tagIndexLoaded = true;
+    } catch (error) {
+      summary.textContent = 'Could not load popular tags.';
+      list.innerHTML = '<p class="bb-empty">' + esc(error.message || 'Please try again.') + '</p>';
+    } finally {
+      tagIndexLoading = false;
+    }
   }
   function metricValue(post, keys) {
     var sources = [post, post && post.stats, post && post.statistics, post && post.metrics];
@@ -624,17 +659,25 @@ import { processDroppedFiles } from '../../../../script.js';
     var launchLogo = document.createElement('img'); launchLogo.src = BASE + '/favicon.ico'; launchLogo.alt = 'Botbooru'; launchLogo.draggable = false; b.appendChild(launchLogo);
     b.addEventListener('click', open);
     var root = document.createElement('div'); root.id = 'bbl-overlay'; root.className = 'bb-overlay bb-hidden';
-    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-tag-index-open" aria-label="Tag index" title="Tag index"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg></button><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option><option value="specific">Specific date</option></select></div><div class="bb-date-range bb-hidden" id="bbl-date-range"><label>From<input type="text" id="bbl-date-from" aria-label="From date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label><span>to</span><label>To<input type="text" id="bbl-date-to" aria-label="To date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-tag-index"><div class="bb-dialog bb-tag-index-dialog"><header class="bb-sheet-head"><h3>Tag Index</h3><button type="button" class="bb-icon" id="bbl-tag-index-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><p class="bb-preview-muted" id="bbl-tag-index-summary"></p><input id="bbl-tag-index-search" type="search" placeholder="Filter tags…"><div id="bbl-tag-index-list" class="bb-tag-index-list"></div></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
+    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-tag-index-open" aria-label="Tag index" title="Tag index"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg></button><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option><option value="specific">Specific date</option></select></div><div class="bb-date-range bb-hidden" id="bbl-date-range"><label>From<input type="text" id="bbl-date-from" aria-label="From date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label><span>to</span><label>To<input type="text" id="bbl-date-to" aria-label="To date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-tag-index"><div class="bb-dialog bb-tag-index-dialog"><header class="bb-sheet-head"><h3>Tag Index</h3><button type="button" class="bb-icon" id="bbl-tag-index-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><p class="bb-preview-muted" id="bbl-tag-index-summary"></p><div id="bbl-tag-index-list" class="bb-tag-index-list"></div></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
     document.body.appendChild(root);
     document.getElementById('bbl-close').onclick = function(){root.classList.add('bb-hidden');};
     var tagIndex = document.getElementById('bbl-tag-index');
-    document.getElementById('bbl-tag-index-open').onclick = function(){ renderTagIndex(document.getElementById('bbl-tag-index-search').value); tagIndex.classList.remove('bb-hidden'); };
+    document.getElementById('bbl-tag-index-open').onclick = function(){ tagIndex.classList.remove('bb-hidden'); renderTagIndex(); };
     document.getElementById('bbl-tag-index-close').onclick = function(){ tagIndex.classList.add('bb-hidden'); };
     tagIndex.onclick = function(e){ if(e.target === tagIndex) tagIndex.classList.add('bb-hidden'); };
-    document.getElementById('bbl-tag-index-search').addEventListener('input', function(){ renderTagIndex(this.value); });
     document.getElementById('bbl-tag-index-list').addEventListener('click', function(e){
-      return;
-
+      var choice = e.target.closest('[data-index-tag]');
+      if (!choice) return;
+      state.searchMode = 'tags';
+      state.query = choice.getAttribute('data-index-tag') || '';
+      state.uploader = '';
+      document.getElementById('bbl-search-mode').value = 'tags';
+      document.getElementById('bbl-query').value = state.query;
+      syncSeg();
+      tagIndex.classList.add('bb-hidden');
+      persist();
+      search(true);
     });
     var settings = document.getElementById('bbl-settings');
     document.getElementById('bbl-settings-open').onclick = function(){ settings.classList.remove('bb-hidden'); };
