@@ -65,7 +65,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var text = String(value || '').trim();
     if (!text) return 0;
     // Local estimate only: actual counts vary by model/tokenizer.
-    var pieces = text.match(/[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]/gu) || [];
+    var pieces = text.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) || [];
     return Math.max(1, Math.ceil(pieces.reduce(function(total, piece) {
       return total + (piece.length > 12 ? Math.ceil(piece.length / 5) : 1);
     }, 0)));
