@@ -64,11 +64,30 @@ import { processDroppedFiles } from '../../../../script.js';
   function estimateTokens(value) {
     var text = String(value || '').trim();
     if (!text) return 0;
-    // Local estimate only: actual counts vary by model/tokenizer.
+    // Fallback estimate only. Botbooru's official count is preferred when exposed.
     var pieces = text.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) || [];
     return Math.max(1, Math.ceil(pieces.reduce(function(total, piece) {
-      return total + (piece.length > 12 ? Math.ceil(piece.length / 5) : 1);
+      return total + (piece.length > 12 ? Math.ceil(piece.length / 4) : 1);
     }, 0)));
+  }
+  function findOfficialTokenCount(objects) {
+    var keys = ['token_count', 'tokens_count', 'total_tokens', 'token_amount', 'tokens', 'character_tokens', 'prompt_tokens'];
+    var queue = (objects || []).filter(Boolean).map(function(value){ return { value:value, depth:0 }; });
+    var seen = new Set();
+    while (queue.length) {
+      var item = queue.shift(), obj = item.value;
+      if (!obj || typeof obj !== 'object' || seen.has(obj) || item.depth > 3) continue;
+      seen.add(obj);
+      for (var i = 0; i < keys.length; i++) {
+        var n = obj[keys[i]];
+        if (typeof n === 'number' && Number.isFinite(n) && n >= 0) return n;
+        if (typeof n === 'string' && /^\d+$/.test(n.trim())) return Number(n);
+      }
+      ['stats','metadata','meta','data','character','card','counts'].forEach(function(key){
+        if (obj[key] && typeof obj[key] === 'object') queue.push({value:obj[key], depth:item.depth+1});
+      });
+    }
+    return null;
   }
   function detailValue(data, keys) {
     for (var i = 0; i < keys.length; i++) {
@@ -117,6 +136,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var isNsfl = hasTag({tags:tags}, 'nsfl');
     var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
+    var officialTokens = findOfficialTokenCount([full, p, card, full.stats, full.metadata]);
     var totalTokens = fields.reduce(function(sum, field){ return sum + estimateTokens(field.value); }, 0);
     var fieldsHtml = fields.map(function(field) {
       var count = estimateTokens(field.value);
@@ -127,8 +147,10 @@ import { processDroppedFiles } from '../../../../script.js';
       '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (creator ? '<div class="bb-creator-byline">Created by <strong>' + esc(creator) + '</strong></div>' : '<div class="bb-creator-byline bb-preview-muted">Creator not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
       '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
-      '<p class="bb-token-total">Total: about ' + totalTokens.toLocaleString() + ' tokens across these fields</p>' +
-      '<p class="bb-preview-muted">Token counts are estimates; the exact number depends on the model tokenizer.</p>' +
+      (officialTokens !== null
+        ? '<p class="bb-token-total">Botbooru token count: ' + officialTokens.toLocaleString() + '</p>'
+        : '<p class="bb-token-total">Estimated total: about ' + totalTokens.toLocaleString() + ' tokens across these fields</p>') +
+      '<p class="bb-preview-muted">' + (officialTokens !== null ? 'Official count supplied by Botbooru. Per-field counts below are local estimates.' : 'Botbooru did not expose an official token count in the available post metadata. Per-field counts are local estimates and may not include example messages or lorebook entries.') + '</p>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p>' +
       '<button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></div>' +
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></section>';
