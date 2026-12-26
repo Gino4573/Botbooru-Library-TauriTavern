@@ -80,7 +80,8 @@
 #bbl-overlay .bb-detail-field summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;cursor:pointer}
 #bbl-overlay .bb-token-count{margin-left:auto;color:var(--muted);font-size:.75rem}
 #bbl-overlay .bb-detail-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;padding-bottom:14px}
-#bbl-overlay .bb-detail-image{max-width:100%;height:auto;border-radius:8px}
+#bbl-overlay .bb-detail-image{max-width:100%;height:auto;border-radius:8px;cursor:zoom-in;transition:opacity .15s ease}
+#bbl-overlay .bb-detail-image:active{opacity:.85}
 #bbl-overlay .bb-preview-foot{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--raise)}
 #bbl-overlay .bb-preview-foot .bb-btn{width:100%;min-height:48px}
 
