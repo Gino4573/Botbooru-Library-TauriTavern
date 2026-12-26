@@ -57,7 +57,7 @@ import { processDroppedFiles } from '../../../../script.js';
       if (state.searchMode === 'uploader') {
         var match = String(state.uploader || state.query || '').trim().match(/(?:profile\/)?(\d+)\/?$/);
         if (!match) throw new Error('Inserisci il link del profilo Botbooru o l’ID numerico dell’uploader.');
-        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'downloads' || state.sort === 'views' ? state.sort : 'latest' });
+        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'downloads' ? 'downloads' : 'latest' });
         var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
         rows = Array.isArray(userData.uploads) ? userData.uploads : [];
         state.uploaderName = userData.username || ('#' + match[1]);
