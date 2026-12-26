@@ -55,7 +55,7 @@ import { processDroppedFiles } from '../../../../script.js';
     try {
       var rows = [];
       if (state.searchMode === 'uploader') {
-        var match = String(state.uploader || state.query || '').trim().match(/(?:profile\\/)?(\\d+)\\/?$/);
+        var match = String(state.uploader || state.query || '').trim().match(/(?:profile\/)?(\d+)\/?$/);
         if (!match) throw new Error('Inserisci il link del profilo Botbooru o l’ID numerico dell’uploader.');
         var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'downloads' || state.sort === 'views' ? state.sort : 'latest' });
         var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
@@ -66,7 +66,7 @@ import { processDroppedFiles } from '../../../../script.js';
         state.offset += rows.length;
         state.hasMore = rows.length > 0 && state.posts.length < state.total;
       } else {
-        var terms = state.searchMode === 'tags' ? state.query.trim().split(/\\s+/).filter(Boolean) : [state.query.trim()].filter(Boolean);
+        var terms = state.searchMode === 'tags' ? state.query.trim().split(/\s+/).filter(Boolean) : [state.query.trim()].filter(Boolean);
         terms = terms.concat(state.blacklist.map(function(tag){return '-' + tag;}));
         var q = new URLSearchParams({ q: terms.join(' '), sort: state.sort, limit: '30', offset: String(state.offset) });
         if (!state.nsfw) q.set('sfw_only','true');
@@ -103,7 +103,7 @@ import { processDroppedFiles } from '../../../../script.js';
       if (!obj || typeof obj !== 'object') continue;
       var count = obj.token_count;
       if (typeof count === 'number' && Number.isFinite(count) && count >= 0) return count;
-      if (typeof count === 'string' && /^\\d+$/.test(count.trim())) return Number(count);
+      if (typeof count === 'string' && /^\d+$/.test(count.trim())) return Number(count);
     }
     return null;
   }
@@ -111,7 +111,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var source = String(value || '');
     var images = [];
     // Support standard Markdown images and Botbooru's escaped/nested link form.
-    source = source.replace(/!\[([^\]]*)\]\s*\\?\(\s*(?:\[)?(https?:\/\/[^\s)\]]+)(?:\]\((https?:\/\/[^)\s]+)\))?\\?\)/gi, function(match, alt, firstUrl, linkedUrl) {
+    source = source.replace(/!\[([^\]]*)\]\s*\?\(\s*(?:\[)?(https?:\/\/[^\s)\]]+)(?:\]\((https?:\/\/[^)\s]+)\))?\?\)/gi, function(match, alt, firstUrl, linkedUrl) {
       var url = linkedUrl || firstUrl;
       if (!/^https?:\/\//i.test(url)) return match;
       var index = images.length;
@@ -281,8 +281,8 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search-mode').value = state.searchMode;
     document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Paste uploader profile URL or numeric ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
     document.getElementById('bbl-search-mode').onchange = function(){state.searchMode=this.value;document.getElementById('bbl-query').value='';persist();document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Paste uploader profile URL or numeric ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';};
-    document.getElementById('bbl-blacklist').value = state.blacklist.join('\\n');
-    document.getElementById('bbl-blacklist').onchange = function(){state.blacklist=this.value.split(/[\\n,]+/).map(function(x){return x.trim().toLowerCase().replace(/^#/, '');}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i;});this.value=state.blacklist.join('\\n');persist();render();};
+    document.getElementById('bbl-blacklist').value = state.blacklist.join('\n');
+    document.getElementById('bbl-blacklist').onchange = function(){state.blacklist=this.value.split(/[\n,]+/).map(function(x){return x.trim().toLowerCase().replace(/^#/, '');}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i;});this.value=state.blacklist.join('\n');persist();render();};
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
     document.getElementById('bbl-nsfw').checked = state.nsfw;
     document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);};
