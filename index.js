@@ -119,11 +119,11 @@ import { processDroppedFiles } from '../../../../script.js';
     else if (uploaderData && typeof uploaderData === 'object') uploader = uploaderData.username || uploaderData.name || uploaderData.display_name || uploaderData.handle || '';
     uploader = uploader || detailValue(full, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username', 'username']) || detailValue(card, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']) || detailValue(p, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']);
     var fields = [
+      { label: 'Creator’s notes', value: detailValue(card, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(full, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(p, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) },
       { label: 'Description', value: detailValue(card, ['description', 'description_text']) || detailValue(p, ['description', 'description_excerpt', 'tagline']) },
       { label: 'Scenario', value: detailValue(card, ['scenario']) || detailValue(p, ['scenario', 'scenario_excerpt']) },
       { label: 'Personality', value: detailValue(card, ['personality']) || detailValue(p, ['personality', 'personality_excerpt']) },
-      { label: 'First message', value: detailValue(card, ['first_mes', 'first_message', 'firstMessage']) || detailValue(p, ['first_mes', 'first_message']) },
-      { label: 'Creator’s notes', value: detailValue(card, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(full, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(p, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) }
+      { label: 'First message', value: detailValue(card, ['first_mes', 'first_message', 'firstMessage']) || detailValue(p, ['first_mes', 'first_message']) }
     ];
     var tags = (full.tags || p.tags || []).map(function(t) { return typeof t === 'string' ? t : t && t.name; }).filter(Boolean);
     var isNsfl = hasTag({tags:tags}, 'nsfl');
