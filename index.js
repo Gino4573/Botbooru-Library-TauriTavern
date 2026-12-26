@@ -1097,6 +1097,9 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search-mode').value = state.searchMode;
     document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Username, profile URL or uploader ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
     document.getElementById('bbl-search-mode').onchange = function(){
+      // A mode switch invalidates the previous request even when the new mode
+      // has no query yet and therefore cannot start a replacement search.
+      cancelSearch();
       var queryInput = document.getElementById('bbl-query');
       var currentQuery = queryInput.value.trim();
       state.searchMode=this.value;
