@@ -26,7 +26,7 @@ import { processDroppedFiles } from '../../../../script.js';
   async function search(reset) {
     if (state.loading || (!reset && !state.hasMore)) return;
     if (reset) { state.offset = 0; state.posts = []; state.hasMore = true; render(); }
-    state.loading = true; status('Loading Botbooru…');
+    state.loading = true; var requestFailed = false; status('Loading Botbooru…');
     try {
       var q = new URLSearchParams({ q: state.query, sort: state.sort, limit: '30', offset: String(state.offset) });
       if (!state.nsfw) q.set('sfw_only','true');
@@ -37,11 +37,11 @@ import { processDroppedFiles } from '../../../../script.js';
       state.hasMore = rows.length === 30;
       render();
       status(state.posts.length + ' characters' + (state.hasMore ? ' · scroll for more' : ' · end of results'));
-    } catch (e) { status('Botbooru: ' + e.message, true); }
+    } catch (e) { requestFailed = true; status('Botbooru: ' + e.message, true); }
     finally {
       state.loading = false;
       var sentinel = document.getElementById('bbl-sentinel');
-      if (scrollObserver && sentinel && state.hasMore) {
+      if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
         scrollObserver.unobserve(sentinel);
         requestAnimationFrame(function(){ if (sentinel.isConnected) scrollObserver.observe(sentinel); });
       }
