@@ -165,7 +165,7 @@ import { processDroppedFiles } from '../../../../script.js';
     return rows.slice().sort(function(a,b){ return metricValue(b, keys) - metricValue(a, keys); });
   }
   function parseItalianDate(value) {
-    var match = String(value || '').trim().match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/);
+    var match = String(value || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     if (!match) return null;
     var day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
     var date = new Date(Date.UTC(year, month - 1, day));
