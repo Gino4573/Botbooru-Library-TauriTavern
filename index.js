@@ -6,8 +6,8 @@ import { processDroppedFiles } from '../../../../script.js';
   var KEY = 'botbooru-library-v1';
   var state = { token: '', user: null, posts: [], query: '', sort: 'latest', nsfw: false, nsfl: false, offset: 0, loading: false };
   var importingIds = new Set();
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; } catch (_) {}
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token })); } catch (_) {} }
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; } catch (_) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
@@ -70,7 +70,7 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value;state.sort=document.getElementById('bbl-sort').value;search(true);};
     document.getElementById('bbl-more').onclick = function(){search(false);};
     document.getElementById('bbl-grid').addEventListener('click', function(e){var id=e.target.getAttribute('data-import') || e.target.getAttribute('data-preview'); if(!id)return; var p=state.posts.find(function(x){return String(x.id)===id;}); if(p && e.target.hasAttribute('data-import')) importPost(p, e.target); else if(p) { var w=window.open(BASE+'/character/'+encodeURIComponent(id),'_blank','noopener'); }});
-    document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;}; document.getElementById('bbl-nsfl').onchange = function(){state.nsfl=this.checked;};
+    document.getElementById('bbl-nsfw').checked = state.nsfw; document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);}; document.getElementById('bbl-nsfl').onchange = function(){state.nsfl=this.checked;status('NSFL filter is not connected yet.');};
     if (state.token) api('/auth/me').then(function(me){state.user=me;}).catch(function(){state.token='';persist();});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
