@@ -202,11 +202,13 @@ import { processDroppedFiles } from '../../../../script.js';
     var card = full.data || full.character || full.card || full;
     var name = full.character_name || full.name || p.character_name || p.name || ('Character ' + p.id);
     // Prefer the card uploader; creator metadata is often missing on Botbooru.
-    var uploaderData = full.uploader || card.uploader || p.uploader || full.uploaded_by || card.uploaded_by || p.uploaded_by || full.user || card.user || p.user || null;\n    var uploaderId = full.uploader_id || card.uploader_id || p.uploader_id || (uploaderData && typeof uploaderData === 'object' ? uploaderData.id : null);
+    var uploaderData = full.uploader || card.uploader || p.uploader || full.uploaded_by || card.uploaded_by || p.uploaded_by || full.user || card.user || p.user || null;
+    var uploaderId = full.uploader_id || card.uploader_id || p.uploader_id || (uploaderData && typeof uploaderData === 'object' ? uploaderData.id : null);
     var uploader = '';
     if (typeof uploaderData === 'string') uploader = uploaderData;
     else if (uploaderData && typeof uploaderData === 'object') uploader = uploaderData.username || uploaderData.name || uploaderData.display_name || uploaderData.handle || '';
-    uploader = uploader || detailValue(full, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username', 'username']) || detailValue(card, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']) || detailValue(p, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']);\n    if (!uploader && uploaderId) { var uploaderProfile = await getUploader(uploaderId); uploader = uploaderProfile && uploaderProfile.username || ('User #' + uploaderId); }
+    uploader = uploader || detailValue(full, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username', 'username']) || detailValue(card, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']) || detailValue(p, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']);
+    if (!uploader && uploaderId) { var uploaderProfile = await getUploader(uploaderId); uploader = uploaderProfile && uploaderProfile.username || ('User #' + uploaderId); }
     var fields = [
       { label: 'Creator’s notes', value: detailValue(card, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(full, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(p, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) },
       { label: 'Description', value: detailValue(card, ['description', 'description_text']) || detailValue(p, ['description', 'description_excerpt', 'tagline']) },
@@ -235,7 +237,9 @@ import { processDroppedFiles } from '../../../../script.js';
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></section>';
     modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
     modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
-    modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };\n    var uploaderLink = modal.querySelector('[data-uploader-id]');\n    if (uploaderLink) uploaderLink.onclick = function(){ state.searchMode='uploader'; state.uploader=uploaderLink.getAttribute('data-uploader-id'); state.query=state.uploader; state.posts=[]; state.offset=0; state.hasMore=true; document.getElementById('bbl-search-mode').value='uploader'; document.getElementById('bbl-query').value=state.query; document.getElementById('bbl-query').placeholder='Username, profile URL or uploader ID'; modal.classList.remove('bb-open'); persist(); search(true); };
+    modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
+    var uploaderLink = modal.querySelector('[data-uploader-id]');
+    if (uploaderLink) uploaderLink.onclick = function(){ state.searchMode='uploader'; state.uploader=uploaderLink.getAttribute('data-uploader-id'); state.query=state.uploader; state.posts=[]; state.offset=0; state.hasMore=true; document.getElementById('bbl-search-mode').value='uploader'; document.getElementById('bbl-query').value=state.query; document.getElementById('bbl-query').placeholder='Username, profile URL or uploader ID'; modal.classList.remove('bb-open'); persist(); search(true); };
   }
   function open() { document.getElementById('bbl-overlay').classList.remove('bb-hidden'); if (!state.posts.length) search(true); }
   function loginDialog() { document.getElementById('bbl-login').classList.remove('bb-hidden'); }
@@ -341,7 +345,9 @@ import { processDroppedFiles } from '../../../../script.js';
     };
     document.getElementById('bbl-blacklist').value = state.blacklist.join('\n');
     document.getElementById('bbl-blacklist').onchange = function(){state.blacklist=this.value.split(/[\n,]+/).map(function(x){return x.trim().toLowerCase().replace(/^#/, '');}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i;});this.value=state.blacklist.join('\n');persist();render();};
-    document.getElementById('bbl-query').addEventListener('focus', discoverUploaderNames);\n    document.getElementById('bbl-query').addEventListener('input', function(){ if(state.searchMode==='uploader') discoverUploaderNames(); });\n    document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
+    document.getElementById('bbl-query').addEventListener('focus', discoverUploaderNames);
+    document.getElementById('bbl-query').addEventListener('input', function(){ if(state.searchMode==='uploader') discoverUploaderNames(); });
+    document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
     document.getElementById('bbl-nsfw').checked = state.nsfw;
     document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);};
     document.getElementById('bbl-nsfl').checked = state.nsfl;
