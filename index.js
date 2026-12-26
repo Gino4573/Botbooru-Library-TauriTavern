@@ -268,6 +268,13 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function renderDetailText(value) {
     var source = String(value || '');
+    // Botbooru descriptions may arrive with HTML entities already encoded.
+    // Decode once before escaping for safe display, otherwise &#x27; is shown literally.
+    var decoder = document.createElement('textarea');
+    decoder.innerHTML = source;
+    source = decoder.value;
+    // Remove accidental whitespace/newlines before punctuation without changing paragraph breaks.
+    source = source.replace(/[ \\t]+([.,!?;:])/g, '$1').replace(/\\n[ \\t]*([.,!?;:])/g, '$1');
     var images = [];
     // Accept standard Markdown images and Botbooru's legacy ?(URL) variant.
     // Keep URLs restricted to http(s), and escape all surrounding user text.
