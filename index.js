@@ -145,42 +145,29 @@ import { processDroppedFiles } from '../../../../script.js';
     var normalizedCategory = TAG_CATEGORY_ALIASES[category] || category;
     return normalizedCategory + value.slice(splitAt);
   }
-  function collectTagIndex() {
-    var counts = new Map();
-    state.posts.forEach(function(post) {
-      normalizedTags(post).forEach(function(tag) {
-        if (tag === 'nsfw' || tag === 'nsfl') return;
-        counts.set(tag, (counts.get(tag) || 0) + 1);
-      });
-    });
-    return Array.from(counts.entries()).map(function(entry) {
-      return { tag: entry[0], count: entry[1], category: tagCategory(entry[0]) };
-    }).sort(function(a, b) {
-      var ra = TAG_CATEGORY_ORDER[a.category] || 99, rb = TAG_CATEGORY_ORDER[b.category] || 99;
-      return ra - rb || b.count - a.count || a.tag.localeCompare(b.tag);
-    });
-  }
+  var TAG_INDEX_CATEGORIES = [
+    { key: 'writer', label: 'Writer' },
+    { key: 'artist', label: 'Artist' },
+    { key: 'characters', label: 'Characters' },
+    { key: 'copyright', label: 'Copyright' },
+    { key: 'scenarios', label: 'Scenarios' },
+    { key: 'general', label: 'General' },
+    { key: 'meta', label: 'Meta' },
+    { key: 'nsfl', label: 'NSFL' },
+    { key: 'languages', label: 'Languages' }
+  ];
   function renderTagIndex(filter) {
     var list = document.getElementById('bbl-tag-index-list');
     var summary = document.getElementById('bbl-tag-index-summary');
     if (!list || !summary) return;
-    var tags = collectTagIndex();
     var query = String(filter || '').trim().toLowerCase();
-    if (query) tags = tags.filter(function(item) { return item.tag.toLowerCase().indexOf(query) !== -1; });
-    var groups = new Map();
-    tags.forEach(function(item) {
-      if (!groups.has(item.category)) groups.set(item.category, []);
-      groups.get(item.category).push(item);
+    var categories = TAG_INDEX_CATEGORIES.filter(function(item) {
+      return !query || item.label.toLowerCase().indexOf(query) !== -1 || item.key.indexOf(query) !== -1;
     });
-    summary.textContent = collectTagIndex().length + ' tags found in ' + state.posts.length + ' loaded cards';
-    var html = '';
-    groups.forEach(function(items, category) {
-      html += '<section class="bb-tag-index-group"><h4>' + esc(category.charAt(0).toUpperCase() + category.slice(1)) + '</h4><div class="bb-tag-index-chips">' +
-        items.map(function(item) {
-          return '<button type="button" class="bb-tag-index-chip" data-index-tag="' + esc(item.tag) + '">' + tagMarkup(item.tag) + '<small>' + item.count + '</small></button>';
-        }).join('') + '</div></section>';
-    });
-    list.innerHTML = html || '<p class="bb-empty">No tags match this search. Load more cards to expand the index.</p>';
+    summary.textContent = 'Tag categories';
+    list.innerHTML = categories.map(function(item) {
+      return '<div class="bb-tag-index-category">' + tagMarkup(item.key) + '</div>';
+    }).join('') || '<p class="bb-empty">No categories match this search.</p>';
   }
   function metricValue(post, keys) {
     var sources = [post, post && post.stats, post && post.statistics, post && post.metrics];
@@ -646,16 +633,8 @@ import { processDroppedFiles } from '../../../../script.js';
     tagIndex.onclick = function(e){ if(e.target === tagIndex) tagIndex.classList.add('bb-hidden'); };
     document.getElementById('bbl-tag-index-search').addEventListener('input', function(){ renderTagIndex(this.value); });
     document.getElementById('bbl-tag-index-list').addEventListener('click', function(e){
-      var button = e.target.closest('[data-index-tag]');
-      if (!button) return;
-      var tag = button.getAttribute('data-index-tag');
-      state.searchMode = 'tags'; state.query = tag; state.uploader = '';
-      document.getElementById('bbl-query').value = tag;
-      document.getElementById('bbl-search-mode').value = 'tags';
-      document.getElementById('bbl-query').placeholder = 'Enter tags separated by spaces';
-      syncSeg(); syncSortControls(); persist();
-      tagIndex.classList.add('bb-hidden');
-      search(true);
+      return;
+
     });
     var settings = document.getElementById('bbl-settings');
     document.getElementById('bbl-settings-open').onclick = function(){ settings.classList.remove('bb-hidden'); };
