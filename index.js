@@ -266,11 +266,11 @@ import { processDroppedFiles } from '../../../../script.js';
       if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
         var dateMode = state.timeWindow === 'specific';
         var hasDateMatches = dateMode && state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);});
-        var continueDateScan = dateMode && !hasDateMatches && dateScanPages < 9;
-        if (dateMode && !hasDateMatches) dateScanPages++;
-        if (dateMode && !hasDateMatches && !continueDateScan) {
-          status('No matches in the last ' + (dateScanPages * 30) + ' uploads. Tap below to search further back.', true);
+        if (dateMode && !hasDateMatches) {
+          dateScanPages++;
+          status('No matching cards in the loaded pages. Tap below to search older uploads.', true);
           sentinel.textContent = 'Tap to search older uploads…';
+          scrollObserver.unobserve(sentinel);
         } else {
           if (hasDateMatches) dateScanPages = 0;
           scrollObserver.unobserve(sentinel);
@@ -709,13 +709,15 @@ import { processDroppedFiles } from '../../../../script.js';
       scrollObserver = new IntersectionObserver(function(entries){
         if (!entries.some(function(entry){return entry.isIntersecting;})) return;
         if (state.timeWindow === 'specific') {
-          // In date mode, only auto-load again after the user has scrolled farther.
-          // This prevents an empty filtered page from keeping the sentinel in view
-          // and triggering an endless request loop.
-          var currentScrollTop = panel.scrollTop;
+          // If the loaded pages contain no matching dates, the grid may stay
+          // shorter than the scroll viewport and the sentinel remains visible.
+          // Never auto-fetch in that state: require an explicit tap to scan older
+          // pages. Once matching cards exist, normal scroll pagination resumes.
           var hasVisibleDateMatches = state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);});
-          if (hasVisibleDateMatches && lastAutoLoadScrollTop >= 0 && currentScrollTop <= lastAutoLoadScrollTop) return;
-          lastAutoLoadScrollTop = hasVisibleDateMatches ? currentScrollTop : -1;
+          if (!hasVisibleDateMatches) return;
+          var currentScrollTop = panel.scrollTop;
+          if (lastAutoLoadScrollTop >= 0 && currentScrollTop <= lastAutoLoadScrollTop) return;
+          lastAutoLoadScrollTop = currentScrollTop;
         }
         search(false);
       }, { root: panel, rootMargin: '500px 0px' });
