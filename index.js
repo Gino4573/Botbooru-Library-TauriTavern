@@ -15,8 +15,18 @@ import { processDroppedFiles } from '../../../../script.js';
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
     if (state.token) headers.set('Authorization', 'Bearer ' + state.token);
     var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body });
-    var raw = await response.text(), data = {}; try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { detail: raw }; }
-    if (!response.ok) throw new Error(data.detail || data.message || ('HTTP ' + response.status)); return data;
+    var raw = await response.text(), data = {};
+    try { data = raw ? JSON.parse(raw) : {}; }
+    catch (_) {
+      if (/^\\s*<!doctype html|^\\s*<html/i.test(raw)) throw new Error('Botbooru returned an HTML page instead of JSON. Requests may be temporarily limited; wait a moment and retry.');
+      data = { detail: raw };
+    }
+    if (!response.ok) {
+      var message = data.detail || data.message || ('HTTP ' + response.status);
+      if (typeof message === 'string' && /<!doctype html|<html/i.test(message)) message = 'Botbooru temporarily returned an HTML page instead of JSON. Wait a moment and retry.';
+      throw new Error(message);
+    }
+    return data;
   }
   async function getUploader(id) {
     id = String(id || '').trim();
@@ -166,10 +176,12 @@ import { processDroppedFiles } from '../../../../script.js';
   // favorited cards) is only used to decide WHICH tags to list as popular.
   // ---------------------------------------------------------------------------
   var TAG_PAGE_SIZE = 30;
-  var TAG_CORPUS_MAX_PAGES = 30;      // ~900 most favorited cards scanned to pick popular candidates
-  var TAG_COUNT_MAX_PAGES = 40;       // ~1200 cards; beyond that a count is shown as "N+"
+  // Keep the index deliberately gentle on Botbooru and its proxy.
+  var TAG_CORPUS_MAX_PAGES = 5;       // at most 150 cards to choose popular candidates
+  var TAG_COUNT_MAX_PAGES = 5;        // at most 150 cards per exact count; incomplete totals show "N+"
   var TAG_COUNT_TTL = 10 * 60 * 1000; // verified counts are reused for 10 minutes
-  var TAG_POPULAR_PER_CATEGORY = 12;
+  var TAG_POPULAR_PER_CATEGORY = 5;
+  var tagFetchQueue = Promise.resolve();
   var TAG_SEARCH_MAX_ROWS = 12;
   var tagIndexRun = 0;
   var tagIndexCorpus = null;          // { sig, counts: Map(tag -> {tag, category, sample, fav}), total, ready }
@@ -206,18 +218,24 @@ import { processDroppedFiles } from '../../../../script.js';
   // ---- fetching -------------------------------------------------------------
   // Same endpoint and filters as the grid. One retry, because on a phone a single
   // dropped request must not turn into a wrong number.
-  async function fetchTagPage(q, offset, sort) {
+  function fetchTagPage(q, offset, sort) {
     var params = new URLSearchParams({ q: q, sort: sort, limit: String(TAG_PAGE_SIZE), offset: String(offset) });
     if (!state.nsfw) params.set('sfw_only', 'true');
-    for (var attempt = 0; ; attempt++) {
-      try {
-        var data = await api('/posts/?' + params.toString());
-        return Array.isArray(data) ? data : (data.posts || data.items || []);
-      } catch (e) {
-        if (attempt >= 1) throw e;
-        await sleep(600);
+    // Serialize every Tag Index request and leave breathing room between calls.
+    var task = tagFetchQueue.then(async function() {
+      await sleep(450);
+      for (var attempt = 0; ; attempt++) {
+        try {
+          var data = await api('/posts/?' + params.toString());
+          return Array.isArray(data) ? data : (data.posts || data.items || []);
+        } catch (e) {
+          if (attempt >= 1) throw e;
+          await sleep(1800);
+        }
       }
-    }
+    });
+    tagFetchQueue = task.catch(function() {});
+    return task;
   }
 
   // Pages through /posts/. `complete` is true only when the end of the results was
@@ -290,7 +308,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!tagCountJobs.has(key)) {
       var job = (async function() {
         var q = [tag].concat(blacklistTerms()).join(' ');
-        var res = await crawlPosts(q, 'latest', { maxPages: TAG_COUNT_MAX_PAGES, batch: 3, probe: true });
+        var res = await crawlPosts(q, 'latest', { maxPages: TAG_COUNT_MAX_PAGES, batch: 1, probe: true });
         rememberTags(res.posts);
         var n = res.posts.filter(function(p) { return passesBlacklist(p) && matchesTag(p, tag); }).length;
         var info = { count: n, capped: !res.complete, at: Date.now() };
@@ -321,7 +339,7 @@ import { processDroppedFiles } from '../../../../script.js';
       if (hit) setCountEl(tag, hit); else todo.push(tag);
     });
     var done = 0;
-    return runLimited(todo, 3, async function(tag) {
+    return runLimited(todo, 1, async function(tag) {
       if (!isCurrent()) return;
       try { var info = await countTag(tag); if (isCurrent()) setCountEl(tag, info); }
       catch (_) { if (isCurrent()) setCountEl(tag, { failed: true }); }
@@ -477,7 +495,7 @@ import { processDroppedFiles } from '../../../../script.js';
     else { listMode = ''; list.innerHTML = '<p class="bb-empty">Searching…</p>'; }
     if (q1.length >= 2) {
       try {
-        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 4, batch: 4 });
+        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 3, batch: 1 });
         if (run !== tagSearchRun) return;
         rememberTags(res.posts);
         collect();
@@ -509,7 +527,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!(input && input.value.trim())) list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
     try {
       var res = await crawlPosts(blacklistTerms().join(' '), 'favorites', {
-        maxPages: TAG_CORPUS_MAX_PAGES, batch: 4,
+        maxPages: TAG_CORPUS_MAX_PAGES, batch: 1,
         shouldStop: function() { return run !== tagIndexRun; },
         onProgress: function(n) { if (run === tagIndexRun && !(input && input.value.trim())) summary.textContent = 'Scanning cards… ' + n; }
       });
