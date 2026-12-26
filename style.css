@@ -102,3 +102,12 @@
 #bbl-overlay .bb-scroll-sentinel{cursor:default}
 #bbl-overlay .bb-scroll-sentinel[role=button]{cursor:pointer;user-select:none}
 #bbl-overlay .bb-scroll-sentinel[role=button]:focus-visible{outline:2px solid var(--SmartThemeQuoteColor,#8ab4f8);outline-offset:2px;border-radius:8px}
+
+#bbl-overlay .bb-tag-index-dialog{width:min(680px,100%);max-height:92%;display:flex;flex-direction:column;gap:8px}
+#bbl-overlay .bb-tag-index-dialog>input{flex:0 0 auto}
+#bbl-overlay .bb-tag-index-list{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#bbl-overlay .bb-tag-index-group h4{margin:16px 0 8px;text-transform:capitalize}
+#bbl-overlay .bb-tag-index-chips{display:flex;flex-wrap:wrap;gap:7px}
+#bbl-overlay .bb-tag-index-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border:1px solid var(--raise);border-radius:8px;background:var(--raise)}
+#bbl-overlay .bb-tag-index-chip .bb-tag{padding:0;border:0;background:transparent}
+#bbl-overlay .bb-tag-index-chip small{color:var(--muted);font-size:.7rem}
