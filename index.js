@@ -50,6 +50,19 @@ import { processDroppedFiles } from '../../../../script.js';
   var scrollObserver = null;
   async function search(reset) {
     if (state.loading || (!reset && !state.hasMore)) return;
+    // An empty tag query must never reach the API: an empty search can return
+    // an endless stream of generic results while the scroll sentinel stays visible.
+    if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
+      if (reset) {
+        state.offset = 0;
+        state.posts = [];
+        state.hasMore = false;
+        state.total = 0;
+        render();
+      }
+      status('Inserisci almeno un tag per avviare la ricerca.', true);
+      return;
+    }
     if (reset) { state.offset = 0; state.posts = []; state.hasMore = true; state.total = 0; render(); }
     state.loading = true; var requestFailed = false; status('Loading Botbooru…');
     try {
