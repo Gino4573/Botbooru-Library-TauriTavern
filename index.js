@@ -40,7 +40,12 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function boot() {
     if (document.getElementById('bbl-launch')) return;
-    var b = document.createElement('button'); b.id = 'bbl-launch'; b.className = 'bb-launch'; b.textContent = 'Botbooru Library'; b.onclick = open; var menu = document.querySelector('#extensionsMenu'); (menu || document.body).appendChild(b);
+    var b = document.createElement('div'); b.id = 'bbl-launch'; b.className = 'list-group-item flex-container flexGap5 bb-launch';
+    var launchIcon = document.createElement('div'); launchIcon.className = 'fa-solid fa-book-open extensionsMenuExtensionButton';
+    var launchText = document.createElement('span'); launchText.textContent = 'Botbooru Library';
+    b.appendChild(launchIcon); b.appendChild(launchText); b.setAttribute('role', 'button'); b.tabIndex = 0;
+    b.addEventListener('click', open); b.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(); } });
+    var menu = document.getElementById('extensionsMenu'); (menu || document.body).appendChild(b);
     var root = document.createElement('div'); root.id = 'bbl-overlay'; root.className = 'bb-overlay bb-hidden';
     root.innerHTML = '<section class="bb-panel"><header class="bb-head"><h2>Botbooru Library</h2><button class="bb-btn" id="bbl-account">Account / Login</button><button class="bb-btn" id="bbl-close">Close</button></header><div class="bb-tools"><input id="bbl-query" placeholder="Search characters and tags"><select id="bbl-sort"><option value="latest">Latest</option><option value="hot_day">Hot today</option><option value="hot_week">Hot this week</option><option value="hot_month">Hot this month</option><option value="random">Random</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option></select><button class="bb-btn bb-primary" id="bbl-search">Search</button></div><div class="bb-filters"><label><input type="checkbox" id="bbl-nsfw"> NSFW</label><label><input type="checkbox" id="bbl-nsfl"> NSFL</label><button class="bb-btn" id="bbl-more">Load more</button></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div></section><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><button class="bb-btn bb-x" id="bbl-login-close">×</button><h3>Botbooru account</h3><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
     document.body.appendChild(root);
