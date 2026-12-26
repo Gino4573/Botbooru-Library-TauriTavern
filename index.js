@@ -1,4 +1,4 @@
-import { processDroppedFiles } from '../../../script.js';
+import { processDroppedFiles } from '../../../../script.js';
 
 (function () {
   'use strict';
