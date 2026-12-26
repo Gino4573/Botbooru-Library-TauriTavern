@@ -61,7 +61,23 @@ import { processDroppedFiles } from '../../../../script.js';
       }
     }
   }
-  function showPreview(p) {
+  function estimateTokens(value) {
+    var text = String(value || '').trim();
+    if (!text) return 0;
+    // Local estimate only: actual counts vary by model/tokenizer.
+    var pieces = text.match(/[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]/gu) || [];
+    return Math.max(1, Math.ceil(pieces.reduce(function(total, piece) {
+      return total + (piece.length > 12 ? Math.ceil(piece.length / 5) : 1);
+    }, 0)));
+  }
+  function detailValue(data, keys) {
+    for (var i = 0; i < keys.length; i++) {
+      var value = data && data[keys[i]];
+      if (typeof value === 'string' && value.trim()) return value;
+    }
+    return '';
+  }
+  async function showPreview(p) {
     var root = document.getElementById('bbl-overlay');
     if (!root || !p) return;
     var modal = document.getElementById('bbl-preview');
@@ -71,20 +87,46 @@ import { processDroppedFiles } from '../../../../script.js';
       modal.className = 'bb-preview-modal';
       root.appendChild(modal);
     }
-    var name = p.character_name || p.name || ('Character ' + p.id);
-    var description = p.description || p.tagline || p.creator_notes_excerpt || '';
-    var tags = (p.tags || []).map(function(t) { return typeof t === 'string' ? t : t.name; }).filter(Boolean);
-    var isNsfl = hasTag(p, 'nsfl');
-    var isNsfw = !isNsfl && hasTag(p, 'nsfw');
+    modal.classList.add('bb-open');
+    modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details"><header class="bb-preview-head"><h2>' + esc(p.character_name || p.name || ('Character ' + p.id)) + '</h2><button class="bb-btn" data-preview-close>Close</button></header><p class="bb-preview-muted">Loading complete character details…</p></section>';
+    modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
+    modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
+
+    var full = p;
+    try {
+      var response = await api('/post/' + encodeURIComponent(p.id));
+      if (response && typeof response === 'object') full = response.post || response.data || response.character || response;
+    } catch (_) {
+      // Keep gallery metadata if the full detail endpoint is unavailable.
+    }
+    if (!modal.classList.contains('bb-open')) return;
+    var card = full.data || full.character || full.card || full;
+    var name = full.character_name || full.name || p.character_name || p.name || ('Character ' + p.id);
+    var fields = [
+      { label: 'Description', value: detailValue(card, ['description', 'description_text']) || detailValue(p, ['description', 'description_excerpt', 'tagline']) },
+      { label: 'Scenario', value: detailValue(card, ['scenario']) || detailValue(p, ['scenario', 'scenario_excerpt']) },
+      { label: 'Personality', value: detailValue(card, ['personality']) || detailValue(p, ['personality', 'personality_excerpt']) },
+      { label: 'First message', value: detailValue(card, ['first_mes', 'first_message', 'firstMessage']) || detailValue(p, ['first_mes', 'first_message']) }
+    ];
+    var tags = (full.tags || p.tags || []).map(function(t) { return typeof t === 'string' ? t : t && t.name; }).filter(Boolean);
+    var isNsfl = hasTag({tags:tags}, 'nsfl');
+    var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
-    modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character preview">' +
+    var totalTokens = fields.reduce(function(sum, field){ return sum + estimateTokens(field.value); }, 0);
+    var fieldsHtml = fields.map(function(field) {
+      var count = estimateTokens(field.value);
+      return '<section class="bb-detail-field"><header><strong>' + esc(field.label) + '</strong><span class="bb-token-count">' + count.toLocaleString() + ' tokens · ' + String(field.value || '').length.toLocaleString() + ' chars</span></header>' +
+        (field.value ? '<div class="bb-detail-text">' + esc(field.value) + '</div>' : '<p class="bb-preview-muted">Not provided in the available card data.</p>') + '</section>';
+    }).join('');
+    modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
       '<header class="bb-preview-head"><h2>' + esc(name) + '</h2><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
-      '<div class="bb-preview-info">' + (description ? '<p class="bb-preview-description">' + esc(description) + '</p>' : '<p class="bb-preview-muted">No description available.</p>') +
-      (tags.length ? '<div class="bb-preview-tags">' + tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') + '</div>' : '') +
+      '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
+      '<p class="bb-token-total">Total: about ' + totalTokens.toLocaleString() + ' tokens across these fields</p>' +
+      '<p class="bb-preview-muted">Token counts are estimates; the exact number depends on the model tokenizer.</p>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p>' +
-      '<button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></div></section>';
-    modal.classList.add('bb-open');
+      '<button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></div>' +
+      '<div class="bb-detail-fields">' + fieldsHtml + '</div></section>';
     modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
     modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
     modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
