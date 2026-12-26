@@ -65,11 +65,8 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function estimateTokens(value) {
     var text = String(value || '').trim();
-    if (!text) return 0;
-    // Fallback estimate only. Botbooru's official count is preferred when exposed.
-    var pieces = text.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) || [];
-    return Math.max(1, Math.ceil(pieces.reduce(function(total, piece) {
-      return total + (piece.length > 12 ? Math.ceil(piece.length / 5) : 1);
+    // Same estimate as Botbooru: about 4 characters per token.
+    return Math.ceil(text.length / 4);
     }, 0)));
   }
   function findOfficialTokenCount(objects) {
