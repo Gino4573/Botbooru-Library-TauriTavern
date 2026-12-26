@@ -360,6 +360,33 @@ import { processDroppedFiles } from '../../../../script.js';
     modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
     modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
     modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
+    // Tap the profile artwork to open a full-screen image preview.
+    var profileArt = modal.querySelector('.bb-preview-art img');
+    if (profileArt) {
+      profileArt.setAttribute('role', 'button');
+      profileArt.setAttribute('tabindex', '0');
+      profileArt.setAttribute('aria-label', 'Open image preview');
+      profileArt.style.cursor = 'zoom-in';
+      var openImageZoom = function() {
+        var zoom = root.querySelector('.bb-image-zoom');
+        if (!zoom) {
+          zoom = document.createElement('div');
+          zoom.className = 'bb-image-zoom';
+          zoom.innerHTML = '<button type="button" class="bb-image-zoom-close" aria-label="Close image preview">×</button><img alt="">';
+          root.appendChild(zoom);
+          zoom.addEventListener('click', function(ev) {
+            if (ev.target === zoom || ev.target.classList.contains('bb-image-zoom-close')) zoom.classList.remove('bb-image-zoom-open');
+          });
+        }
+        zoom.querySelector('img').src = profileArt.currentSrc || profileArt.src;
+        zoom.querySelector('img').alt = profileArt.alt || 'Character image';
+        zoom.classList.add('bb-image-zoom-open');
+      };
+      profileArt.addEventListener('click', openImageZoom);
+      profileArt.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openImageZoom(); }
+      });
+    }
     var uploaderLink = modal.querySelector('[data-uploader-id]');
     if (uploaderLink) uploaderLink.onclick = function(){ state.searchMode='uploader'; syncSeg(); document.getElementById('bbl-time-window').disabled=true; state.uploader=uploaderLink.getAttribute('data-uploader-id'); state.query=state.uploader; state.posts=[]; state.offset=0; state.hasMore=true; document.getElementById('bbl-search-mode').value='uploader'; document.getElementById('bbl-query').value=state.query; document.getElementById('bbl-query').placeholder='Username, profile URL or uploader ID'; modal.classList.remove('bb-open'); persist(); search(true); };
   }
