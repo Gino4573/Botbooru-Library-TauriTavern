@@ -86,3 +86,9 @@
 
 .bb-top-launch{margin-left:4px!important;min-width:42px;min-height:42px;padding:4px!important;display:inline-flex!important;align-items:center;justify-content:center;cursor:pointer}
 .bb-top-launch img{display:block;width:30px;height:30px;object-fit:contain}
+
+/* Full-screen preview for the character artwork in the profile. */
+#bbl-overlay .bb-image-zoom{position:fixed;inset:0;z-index:100020;display:none;align-items:center;justify-content:center;padding:24px 12px calc(24px + env(safe-area-inset-bottom));background:rgba(0,0,0,.94)}
+#bbl-overlay .bb-image-zoom.bb-image-zoom-open{display:flex}
+#bbl-overlay .bb-image-zoom img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:8px}
+#bbl-overlay .bb-image-zoom-close{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;z-index:1;width:42px;height:42px;border:0;border-radius:50%;background:#333;color:#fff;font-size:30px;line-height:1;cursor:pointer}
