@@ -8,7 +8,7 @@ import { processDroppedFiles } from '../../../../script.js';
   var importingIds = new Set();
   var uploaderCache = new Map();
   var uploaderLookupBusy = false;
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\\d{4}-\\d{2}$/.test(saved.dateFrom || '') ? saved.dateFrom : ''; state.dateTo = /^\\d{4}-\\d{2}$/.test(saved.dateTo || '') ? saved.dateTo : ''; state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = ['latest','favorites','views','downloads','curated','random'].includes(saved.sort) ? saved.sort : 'latest'; state.timeWindow = ['day','week','month','all','specific'].includes(saved.timeWindow) ? saved.timeWindow : 'all'; state.dateFrom = /^\d{4}-\d{2}$/.test(saved.dateFrom || '') ? saved.dateFrom : ''; state.dateTo = /^\d{4}-\d{2}$/.test(saved.dateTo || '') ? saved.dateTo : ''; state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
   function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, timeWindow: state.timeWindow, dateFrom: state.dateFrom, dateTo: state.dateTo, searchMode: state.searchMode, uploader: state.uploader, blacklist: state.blacklist })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
   async function api(path, options) {
@@ -201,7 +201,8 @@ import { processDroppedFiles } from '../../../../script.js';
     if (state.loading || (!reset && !state.hasMore)) return;
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
-    if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'The start month must be before or equal to the end month.' : 'Choose both a start and end month for Specific date.', true); return; }\n    if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
+    if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'The start month must be before or equal to the end month.' : 'Choose both a start and end month for Specific date.', true); return; }
+    if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
       // Keep pagination disabled until the user supplies a real tag query.
       state.hasMore = false;
       if (reset) {
@@ -240,7 +241,7 @@ import { processDroppedFiles } from '../../../../script.js';
         terms = terms.concat(state.blacklist.map(function(tag){return '-' + tag;}));
         var apiSort = state.sort === 'favorites' ? 'favorites' : state.sort === 'views' ? 'views' : state.sort === 'downloads' ? 'downloads' : state.sort === 'curated' ? 'curated' : state.sort === 'random' ? 'random' : 'latest';
         var q = new URLSearchParams({ q: terms.join(' '), sort: apiSort, limit: '30', offset: String(state.offset) });
-        if (['favorites','views','downloads'].includes(state.sort) && state.timeWindow !== 'all') q.set('time_window', state.timeWindow);
+        if (['favorites','views','downloads'].includes(state.sort) && ['day','week','month'].includes(state.timeWindow)) q.set('time_window', state.timeWindow);
         if (state.sort === 'curated') q.set('curated_sort', 'recent');
         if (!state.nsfw) q.set('sfw_only','true');
         q.set('include_lorebook_tokens', 'true');
@@ -586,7 +587,9 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-account').onclick = loginDialog; document.getElementById('bbl-login-close').onclick = function(){document.getElementById('bbl-login').classList.add('bb-hidden');};
     document.getElementById('bbl-signin').onclick = login; document.getElementById('bbl-logout').onclick = function(){state.token='';state.user=null;persist();document.getElementById('bbl-login-status').textContent='Logged out';};
     document.getElementById('bbl-sort').value = state.sort;
-    document.getElementById('bbl-time-window').value = state.timeWindow;\n    document.getElementById('bbl-date-from').value = state.dateFrom;\n    document.getElementById('bbl-date-to').value = state.dateTo;
+    document.getElementById('bbl-time-window').value = state.timeWindow;
+    document.getElementById('bbl-date-from').value = state.dateFrom;
+    document.getElementById('bbl-date-to').value = state.dateTo;
     function syncSortControls(){
       var uploaderMode = state.searchMode === 'uploader';
       var sortEl = document.getElementById('bbl-sort');
@@ -595,7 +598,7 @@ import { processDroppedFiles } from '../../../../script.js';
       var timeEl = document.getElementById('bbl-time-window');
       Array.from(timeEl.options).forEach(function(opt){ opt.disabled = uploaderMode || (['day','week','month'].includes(opt.value) && !['favorites','views','downloads'].includes(state.sort)); });
       timeEl.disabled = uploaderMode;
-      document.getElementById('bbl-date-range').classList.toggle('bb-hidden', state.timeWindow !== 'specific' || uploaderMode);
+      document.getElementById('bbl-date-range').classList.toggle('bb-hidden', state.timeWindow !== 'specific');
     }
     syncSortControls();
     document.getElementById('bbl-search-mode').value = state.searchMode;
