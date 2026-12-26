@@ -56,3 +56,28 @@
 .bb-tools #bbl-search-mode{min-width:120px;max-width:145px}
 .bb-settings-dialog textarea{display:block;width:100%;margin:8px 0;padding:10px;border:1px solid #444d61;border-radius:8px;background:#242a39;color:#fff;resize:vertical;font:inherit}
 @media(max-width:600px){.bb-tools #bbl-search-mode{flex:1;min-width:0;max-width:none}.bb-tools #bbl-query{flex:2;min-width:0}}
+
+
+/* Keep settings checkboxes visible and correctly sized across host themes. */
+.bb-settings-dialog input[type="checkbox"]{
+  -webkit-appearance:checkbox!important;
+  appearance:checkbox!important;
+  display:inline-block!important;
+  visibility:visible!important;
+  opacity:1!important;
+  position:static!important;
+  flex:0 0 18px!important;
+  width:18px!important;
+  min-width:18px!important;
+  height:18px!important;
+  min-height:18px!important;
+  margin:0!important;
+  padding:0!important;
+  accent-color:#7889ed;
+  cursor:pointer;
+}
+.bb-settings-dialog label:has(input[type="checkbox"]){
+  display:flex;
+  align-items:center;
+  gap:9px;
+}
