@@ -367,7 +367,7 @@ import { processDroppedFiles } from '../../../../script.js';
       profileArt.setAttribute('tabindex', '0');
       profileArt.setAttribute('aria-label', 'Open image preview');
       profileArt.style.cursor = 'zoom-in';
-      var openImageZoom = function() {
+      var openImageZoom = function(image) {
         var zoom = root.querySelector('.bb-image-zoom');
         if (!zoom) {
           zoom = document.createElement('div');
@@ -378,13 +378,24 @@ import { processDroppedFiles } from '../../../../script.js';
             if (ev.target === zoom || ev.target.classList.contains('bb-image-zoom-close')) zoom.classList.remove('bb-image-zoom-open');
           });
         }
-        zoom.querySelector('img').src = profileArt.currentSrc || profileArt.src;
-        zoom.querySelector('img').alt = profileArt.alt || 'Character image';
+        zoom.querySelector('img').src = image.currentSrc || image.src;
+        zoom.querySelector('img').alt = image.alt || 'Character image';
         zoom.classList.add('bb-image-zoom-open');
       };
-      profileArt.addEventListener('click', openImageZoom);
+      profileArt.addEventListener('click', function(){ openImageZoom(profileArt); });
       profileArt.addEventListener('keydown', function(ev) {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openImageZoom(); }
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openImageZoom(profileArt); }
+      });
+      // Embedded images in Creator's Notes, Description, Scenario, etc. use the same lightbox.
+      modal.querySelectorAll('.bb-detail-image').forEach(function(image) {
+        image.style.cursor = 'zoom-in';
+        image.setAttribute('role', 'button');
+        image.setAttribute('tabindex', '0');
+        image.setAttribute('aria-label', 'Open image preview');
+        image.addEventListener('click', function(){ openImageZoom(image); });
+        image.addEventListener('keydown', function(ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openImageZoom(image); }
+        });
       });
     }
     var uploaderLink = modal.querySelector('[data-uploader-id]');
