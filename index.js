@@ -98,6 +98,37 @@ import { processDroppedFiles } from '../../../../script.js';
       return category + ':' + name;
     }).filter(Boolean);
   }
+  var TAG_CATEGORY_ORDER = {
+    writer: 1, artist: 2, characters: 3, character: 3, copyright: 4,
+    scenario: 5, scenarios: 5, general: 6, settings: 6, activities: 6,
+    meta: 7, nsfl: 8, language: 9, languages: 9
+  };
+  function tagCategory(tag) {
+    var value = String(tag || '').toLowerCase();
+    var split = value.indexOf(':');
+    var category = split < 0 ? 'general' : value.slice(0, split);
+    if (category === 'character') category = 'characters';
+    if (category === 'scenario') category = 'scenarios';
+    if (category === 'language') category = 'languages';
+    return category;
+  }
+  function sortedTags(tags) {
+    return (tags || []).slice().sort(function(a, b) {
+      var ca = tagCategory(a), cb = tagCategory(b);
+      var ra = TAG_CATEGORY_ORDER[ca] || 99, rb = TAG_CATEGORY_ORDER[cb] || 99;
+      return ra - rb || String(a).localeCompare(String(b));
+    });
+  }
+  function tagLabel(tag) {
+    var value = String(tag || '');
+    var split = value.indexOf(':');
+    if (split >= 0) value = value.slice(split + 1);
+    return value.replace(/_/g, ' ');
+  }
+  function tagMarkup(tag) {
+    var category = tagCategory(tag);
+    return '<span class="bb-tag bb-tag-' + esc(category) + '" title="' + esc(category) + '">' + esc(tagLabel(tag)) + '</span>';
+  }
   var TAG_CATEGORY_ALIASES = {
     scenario: 'scenarios', scenarios: 'scenarios',
     language: 'languages', languages: 'languages'
@@ -142,8 +173,8 @@ import { processDroppedFiles } from '../../../../script.js';
       var ratingBadge = isNsfl
         ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>'
         : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
-      var tagText = normalizedTags(p).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }).slice(0,3).map(function(t){ return t.replace(/_/g, ' '); }).join(', ');
-      return '<article class="bb-card"><button type="button" class="bb-card-open" data-preview="' + id + '"><span class="bb-card-image">' + ratingBadge + '<img loading="lazy" src="' + esc(img) + '" alt=""></span><strong>' + name + '</strong>' + (state.showTags ? '<small>' + esc(tagText) + '</small>' : '') + '</button><button type="button" class="bb-btn bb-primary" data-import="' + id + '">Import</button></article>';
+      var cardTags = sortedTags(normalizedTags(p).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; })).slice(0,3);
+      return '<article class="bb-card"><button type="button" class="bb-card-open" data-preview="' + id + '"><span class="bb-card-image">' + ratingBadge + '<img loading="lazy" src="' + esc(img) + '" alt=""></span><strong>' + name + '</strong>' + (state.showTags ? '<span class="bb-card-tags">' + cardTags.map(tagMarkup).join('') + '</span>' : '') + '</button><button type="button" class="bb-btn bb-primary" data-import="' + id + '">Import</button></article>';
     }).join('') || '<p class="bb-empty">No characters to show. Try another search or check your filters.</p>';
   }
   var scrollObserver = null;
@@ -295,7 +326,7 @@ import { processDroppedFiles } from '../../../../script.js';
       { label: 'Personality', value: detailValue(card, ['personality']) || detailValue(p, ['personality', 'personality_excerpt']) },
       { label: 'First message', value: detailValue(card, ['first_mes', 'first_message', 'firstMessage']) || detailValue(p, ['first_mes', 'first_message']) }
     ];
-    var tags = (full.tags || p.tags || []).map(function(t) { return typeof t === 'string' ? t : t && t.name; }).filter(Boolean);
+    var tags = sortedTags(normalizedTags({ tags: full.tags || p.tags || [] }).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }));
     var isNsfl = hasTag({tags:tags}, 'nsfl');
     var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
@@ -310,7 +341,7 @@ import { processDroppedFiles } from '../../../../script.js';
     modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
       '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (uploader ? '<div class="bb-creator-byline">Uploaded by ' + (uploaderId ? '<button type="button" class="bb-uploader-link" data-uploader-id="' + esc(uploaderId) + '">' + esc(uploader) + '</button>' : '<strong>' + esc(uploader) + '</strong>') + '</div>' : '<div class="bb-creator-byline bb-preview-muted">Uploader not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-body"><div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
-      '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
+      '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(tagMarkup).join('') : '<span>No tags</span>') + '</div>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p></div></div>' +
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></div>' +
       '<footer class="bb-preview-foot"><button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></footer></section>';
