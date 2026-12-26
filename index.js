@@ -14,7 +14,7 @@ import { processDroppedFiles } from '../../../../script.js';
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
     if (state.token) headers.set('Authorization', 'Bearer ' + state.token);
-    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body });
+    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body, signal: options.signal });
     var raw = await response.text(), data = {};
     try { data = raw ? JSON.parse(raw) : {}; }
     catch (_) {
@@ -608,10 +608,22 @@ import { processDroppedFiles } from '../../../../script.js';
     }).join('') || '<p class="bb-empty">No characters to show. Try another search or check your filters.</p>';
   }
   var scrollObserver = null;
+  var activeSearchController = null;
+  var searchGeneration = 0;
   var lastAutoLoadScrollTop = -1;
   var dateScanPages = 0;
   async function search(reset) {
-    if (state.loading || (!reset && !state.hasMore)) return;
+    if (!reset && (state.loading || !state.hasMore)) return;
+    if (reset) {
+      searchGeneration++;
+      if (activeSearchController) activeSearchController.abort();
+      activeSearchController = new AbortController();
+      state.loading = false;
+    }
+    var requestGeneration = searchGeneration;
+    var requestController = activeSearchController || new AbortController();
+    activeSearchController = requestController;
+    function isCurrentSearch() { return requestGeneration === searchGeneration && !requestController.signal.aborted; }
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
     if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'Enter valid dates (GG/MM/AAAA), with From on or before To.' : 'Enter both dates as GG/MM/AAAA for Specific date.', true); return; }
@@ -641,7 +653,8 @@ import { processDroppedFiles } from '../../../../script.js';
         }
         if (!match) throw new Error('Uploader not found yet. Browse some cards in Name mode first, then pick the suggested name.');
         var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: 'latest' });
-        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
+        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString(), { signal: requestController.signal });
+        if (!isCurrentSearch()) return;
         rows = Array.isArray(userData.uploads) ? sortUploaderRows(userData.uploads) : [];
         if (state.sort === 'random') rows = rows.slice().sort(function(){ return Math.random() - 0.5; });
         state.uploaderName = userData.username || ('#' + match[1]);
@@ -658,12 +671,14 @@ import { processDroppedFiles } from '../../../../script.js';
         if (state.sort === 'curated') q.set('curated_sort', 'recent');
         if (!state.nsfw) q.set('sfw_only','true');
         q.set('include_lorebook_tokens', 'true');
-        var d = await api('/posts/?' + q.toString());
+        var d = await api('/posts/?' + q.toString(), { signal: requestController.signal });
+        if (!isCurrentSearch()) return;
         rows = Array.isArray(d) ? d : (d.posts || d.items || []);
         state.posts = state.posts.concat(rows);
         state.offset += rows.length;
         state.hasMore = rows.length === 30;
       }
+      if (!isCurrentSearch()) return;
       rememberTags(rows);
       render();
       discoverUploaderNames();
@@ -671,8 +686,11 @@ import { processDroppedFiles } from '../../../../script.js';
       status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? ' · searching older uploads…' : ' · scroll for more') : ' · end of results'));
       var resultSentinel = document.getElementById('bbl-sentinel');
       if (resultSentinel) resultSentinel.textContent = state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? 'Searching older uploads…' : 'Scroll to load more…') : 'End of results';
-    } catch (e) { requestFailed = true; status('Botbooru: ' + e.message, true); }
+    } catch (e) {
+      if (isCurrentSearch() && e.name !== 'AbortError') { requestFailed = true; status('Botbooru: ' + e.message, true); }
+    }
     finally {
+      if (!isCurrentSearch()) return;
       state.loading = false;
       var sentinel = document.getElementById('bbl-sentinel');
       if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
@@ -1056,6 +1074,11 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search-mode').onchange = function(){
       var queryInput = document.getElementById('bbl-query');
       var currentQuery = queryInput.value.trim();
+      // Cancel the previous mode's in-flight request before applying new filters.
+      searchGeneration++;
+      if (activeSearchController) activeSearchController.abort();
+      activeSearchController = null;
+      state.loading = false;
       state.searchMode=this.value;
       state.query=currentQuery;
       state.uploader=state.searchMode==='uploader'?currentQuery:'';
