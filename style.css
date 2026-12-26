@@ -39,3 +39,16 @@
 .bb-creator-byline strong{color:#dce3f3;font-weight:600}
 
 .bb-detail-image{display:block;width:auto;max-width:100%;max-height:520px;height:auto;object-fit:contain;margin:10px 0;border-radius:8px}
+
+.bb-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bb-settings-dialog{max-height:88dvh;overflow:auto}
+.bb-settings-dialog h3{margin:0 42px 18px 0}
+.bb-settings-dialog h4{margin:18px 0 8px;padding-bottom:5px;border-bottom:1px solid #3b4356;color:#cbd5ea}
+.bb-settings-dialog label{display:flex;align-items:center;gap:9px;margin:10px 0;line-height:1.35}
+.bb-settings-dialog label select{margin-left:auto;max-width:58%;min-width:145px}
+.bb-settings-dialog input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#7889ed}
+.bb-grid.bb-grid-compact{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:7px}
+.bb-grid.bb-grid-compact .bb-card-image{height:135px}
+.bb-grid.bb-grid-large{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.bb-grid.bb-grid-large .bb-card-image{height:230px}
+@media(max-width:600px){.bb-head-actions{width:100%;justify-content:space-between}.bb-head-actions .bb-btn{flex:1;padding:8px 6px;font-size:.86rem}.bb-settings-dialog{width:100%;height:100%;max-height:100dvh;border-radius:0}.bb-settings-dialog label select{max-width:55%}}
