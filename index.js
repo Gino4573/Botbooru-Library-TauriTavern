@@ -25,7 +25,8 @@ import { processDroppedFiles } from '../../../../script.js';
     });
   }
   function displayName(p) {
-    var listing = p.listing_name || p.title || p.character_name || p.name;
+    // Botbooru listing title and embedded character-card name may be separate fields.
+    var listing = p.listing_name || p.title || p.name || p.character_name;
     var card = p.card_name || p.character_name || p.name || p.title;
     return state.nameMode === 'card' ? (card || listing) : (listing || card);
   }
