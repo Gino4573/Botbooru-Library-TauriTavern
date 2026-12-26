@@ -178,10 +178,12 @@ import { processDroppedFiles } from '../../../../script.js';
   var TAG_PAGE_SIZE = 30;
   // Keep the index deliberately gentle on Botbooru and its proxy.
   var TAG_CORPUS_MAX_PAGES = 5;       // at most 150 cards to choose popular candidates
-  var TAG_COUNT_MAX_PAGES = 5;        // at most 150 cards per exact count; incomplete totals show "N+"
+  var TAG_COUNT_MAX_PAGES = 1;        // one page per tag; full pages are safely shown as "30+"
   var TAG_COUNT_TTL = 10 * 60 * 1000; // verified counts are reused for 10 minutes
   var TAG_POPULAR_PER_CATEGORY = 5;
-  var tagFetchQueue = Promise.resolve();
+  // Two paced lanes: faster than serial requests, without flooding the proxy.
+  var tagFetchQueues = [Promise.resolve(), Promise.resolve()];
+  var tagFetchLane = 0;
   var TAG_SEARCH_MAX_ROWS = 12;
   var tagIndexRun = 0;
   var tagIndexCorpus = null;          // { sig, counts: Map(tag -> {tag, category, sample, fav}), total, ready }
@@ -221,20 +223,21 @@ import { processDroppedFiles } from '../../../../script.js';
   function fetchTagPage(q, offset, sort) {
     var params = new URLSearchParams({ q: q, sort: sort, limit: String(TAG_PAGE_SIZE), offset: String(offset) });
     if (!state.nsfw) params.set('sfw_only', 'true');
-    // Serialize every Tag Index request and leave breathing room between calls.
-    var task = tagFetchQueue.then(async function() {
-      await sleep(450);
+    // Pace requests across two independent lanes to keep concurrency bounded.
+    var lane = tagFetchLane++ % tagFetchQueues.length;
+    var task = tagFetchQueues[lane].then(async function() {
+      await sleep(180);
       for (var attempt = 0; ; attempt++) {
         try {
           var data = await api('/posts/?' + params.toString());
           return Array.isArray(data) ? data : (data.posts || data.items || []);
         } catch (e) {
           if (attempt >= 1) throw e;
-          await sleep(1800);
+          await sleep(1200);
         }
       }
     });
-    tagFetchQueue = task.catch(function() {});
+    tagFetchQueues[lane] = task.catch(function() {});
     return task;
   }
 
@@ -339,7 +342,7 @@ import { processDroppedFiles } from '../../../../script.js';
       if (hit) setCountEl(tag, hit); else todo.push(tag);
     });
     var done = 0;
-    return runLimited(todo, 1, async function(tag) {
+    return runLimited(todo, 2, async function(tag) {
       if (!isCurrent()) return;
       try { var info = await countTag(tag); if (isCurrent()) setCountEl(tag, info); }
       catch (_) { if (isCurrent()) setCountEl(tag, { failed: true }); }
@@ -495,7 +498,7 @@ import { processDroppedFiles } from '../../../../script.js';
     else { listMode = ''; list.innerHTML = '<p class="bb-empty">Searching…</p>'; }
     if (q1.length >= 2) {
       try {
-        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 3, batch: 1 });
+        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 3, batch: 2 });
         if (run !== tagSearchRun) return;
         rememberTags(res.posts);
         collect();
@@ -527,7 +530,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!(input && input.value.trim())) list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
     try {
       var res = await crawlPosts(blacklistTerms().join(' '), 'favorites', {
-        maxPages: TAG_CORPUS_MAX_PAGES, batch: 1,
+        maxPages: TAG_CORPUS_MAX_PAGES, batch: 2,
         shouldStop: function() { return run !== tagIndexRun; },
         onProgress: function(n) { if (run === tagIndexRun && !(input && input.value.trim())) summary.textContent = 'Scanning cards… ' + n; }
       });
