@@ -268,23 +268,50 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function renderDetailText(value) {
     var source = String(value || '');
-    // Botbooru descriptions may arrive with HTML entities already encoded.
-    // Decode once before escaping for safe display, otherwise &#x27; is shown literally.
+    // Decode entities once so encoded image markup and URLs can be recognized.
     var decoder = document.createElement('textarea');
     decoder.innerHTML = source;
     source = decoder.value;
-    // Remove accidental whitespace/newlines before punctuation without changing paragraph breaks.
-    source = source.replace(/[ \\t]+([.,!?;:])/g, '$1').replace(/\\n[ \\t]*([.,!?;:])/g, '$1');
+    source = source.replace(/[ \t]+([.,!?;:])/g, '$1').replace(/\n[ \t]*([.,!?;:])/g, '$1');
+
     var images = [];
-    // Accept standard Markdown images and Botbooru's legacy ?(URL) variant.
-    // Keep URLs restricted to http(s), and escape all surrounding user text.
-    source = source.replace(/!\[([^\]]*)\]\s*\??\(\s*<?(https?:\/\/[^\s)>]+)>?(?:\s+["'][^"']*["'])?\s*\)/gi, function(match, alt, url) {
-      url = String(url || '').replace(/[.,;]+$/, '');
-      if (!/^https?:\/\//i.test(url)) return match;
+    function imagePlaceholder(url, alt) {
+      url = String(url || '').trim().replace(/^['"]|['"]$/g, '');
+      if (!url) return null;
+      // Botbooru cards may store absolute, protocol-relative, or site-relative image URLs.
+      try {
+        if (url.indexOf('//') === 0) url = 'https:' + url;
+        else if (!/^https?:\/\//i.test(url)) url = new URL(url, BASE + '/').href;
+        var parsed = new URL(url);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+        url = parsed.href;
+      } catch (_) { return null; }
       var index = images.length;
-      images.push('<img class="bb-detail-image" src="' + esc(url) + '" alt="' + esc(alt || 'Embedded image') + '" loading="lazy" referrerpolicy="no-referrer">');
+      images.push('<img class="bb-detail-image" src="' + esc(url) + '" alt="' + esc(alt || 'Embedded image') + '" loading="lazy">');
       return '__BB_EMBEDDED_IMAGE_' + index + '__';
+    }
+
+    // HTML <img> tags occur in some first-message fields; extract only safe image URLs.
+    source = source.replace(/<img\b([^>]*)>/gi, function(match, attrs) {
+      var srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/i);
+      if (!srcMatch) return '';
+      var altMatch = attrs.match(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/i);
+      return imagePlaceholder(srcMatch[1] || srcMatch[2] || srcMatch[3], altMatch ? (altMatch[1] || altMatch[2] || altMatch[3]) : 'img') || '';
     });
+
+    // Markdown image syntax, including Botbooru's legacy optional '?' form.
+    source = source.replace(/!\[([^\]]*)\]\s*\??\(\s*<?([^)>\s]+)>?(?:\s+["'][^"']*["'])?\s*\)/gi, function(match, alt, url) {
+      return imagePlaceholder(url.replace(/[.,;]+$/, ''), alt) || match;
+    });
+
+    // BBCode-style image tags used by some imported character cards.
+    source = source.replace(/\[img\]\s*([\s\S]*?)\s*\[\/img\]/gi, function(match, url) {
+      return imagePlaceholder(url, 'img') || match;
+    });
+    source = source.replace(/\[img\s*=\s*([^\]]+)\]/gi, function(match, url) {
+      return imagePlaceholder(url, 'img') || match;
+    });
+
     var safe = esc(source);
     images.forEach(function(html, index) {
       safe = safe.replace('__BB_EMBEDDED_IMAGE_' + index + '__', html);
