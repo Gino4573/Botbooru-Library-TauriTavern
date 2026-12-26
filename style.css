@@ -128,4 +128,10 @@
 #bbl-overlay .bb-saved-dialog .bb-grid{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px}
 #bbl-overlay .bb-preview-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #bbl-overlay .bb-preview-actions .bb-btn{width:100%;min-height:48px}
+#bbl-overlay .bb-batch-tools{display:grid;gap:8px}
+#bbl-overlay .bb-batch-tools>#bbl-import-all{width:100%;min-height:46px}
+#bbl-overlay .bb-batch-confirm{padding:12px;border:1px solid var(--raise);border-radius:12px;background:var(--card)}
+#bbl-overlay .bb-batch-confirm>span{display:block;margin-bottom:10px}
+#bbl-overlay .bb-batch-confirm>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#bbl-overlay .bb-batch-confirm .bb-btn{min-height:42px}
 @media(max-width:420px){#bbl-overlay .bb-card-actions{grid-template-columns:1fr}#bbl-overlay .bb-card-actions .bb-btn{min-height:36px}}
