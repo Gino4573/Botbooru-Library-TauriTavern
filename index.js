@@ -61,6 +61,34 @@ import { processDroppedFiles } from '../../../../script.js';
       }
     }
   }
+  function showPreview(p) {
+    var root = document.getElementById('bbl-overlay');
+    if (!root || !p) return;
+    var modal = document.getElementById('bbl-preview');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'bbl-preview';
+      modal.className = 'bb-preview-modal';
+      root.appendChild(modal);
+    }
+    var name = p.character_name || p.name || ('Character ' + p.id);
+    var description = p.description || p.tagline || p.creator_notes_excerpt || '';
+    var tags = (p.tags || []).map(function(t) { return typeof t === 'string' ? t : t.name; }).filter(Boolean);
+    var isNsfl = hasTag(p, 'nsfl');
+    var isNsfw = !isNsfl && hasTag(p, 'nsfw');
+    var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
+    modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character preview">' +
+      '<header class="bb-preview-head"><h2>' + esc(name) + '</h2><button class="bb-btn" data-preview-close>Close</button></header>' +
+      '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
+      '<div class="bb-preview-info">' + (description ? '<p class="bb-preview-description">' + esc(description) + '</p>' : '<p class="bb-preview-muted">No description available.</p>') +
+      (tags.length ? '<div class="bb-preview-tags">' + tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') + '</div>' : '') +
+      '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p>' +
+      '<button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></div></section>';
+    modal.classList.add('bb-open');
+    modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
+    modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
+    modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
+  }
   function open() { document.getElementById('bbl-overlay').classList.remove('bb-hidden'); if (!state.posts.length) search(true); }
   function loginDialog() { document.getElementById('bbl-login').classList.remove('bb-hidden'); }
   async function login() {
@@ -147,7 +175,7 @@ import { processDroppedFiles } from '../../../../script.js';
       scrollObserver = new IntersectionObserver(function(entries){ if (entries.some(function(entry){return entry.isIntersecting;})) search(false); }, { root: panel, rootMargin: '500px 0px' });
       scrollObserver.observe(sentinel);
     }
-    document.getElementById('bbl-grid').addEventListener('click', function(e){var id=e.target.getAttribute('data-import') || e.target.getAttribute('data-preview'); if(!id)return; var p=state.posts.find(function(x){return String(x.id)===id;}); if(p && e.target.hasAttribute('data-import')) importPost(p, e.target); else if(p) { var w=window.open(BASE+'/character/'+encodeURIComponent(id),'_blank','noopener'); }});
+    document.getElementById('bbl-grid').addEventListener('click', function(e){var importButton=e.target.closest('[data-import]');var previewButton=e.target.closest('[data-preview]');var id=importButton ? importButton.getAttribute('data-import') : previewButton ? previewButton.getAttribute('data-preview') : null;if(!id)return;var p=state.posts.find(function(x){return String(x.id)===id;});if(!p)return;if(importButton)importPost(p,importButton);else showPreview(p);});
     document.getElementById('bbl-nsfw').checked = state.nsfw; document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);}; document.getElementById('bbl-nsfl').checked = state.nsfl; document.getElementById('bbl-nsfl').onchange = function(){setNsfl(this.checked);};
     if (state.token) api('/auth/me').then(function(me){state.user=me;state.nsfl=me.show_nsfl===true;var t=document.getElementById('bbl-nsfl');if(t)t.checked=state.nsfl;persist();}).catch(function(){state.token='';state.user=null;state.nsfl=false;persist();var t=document.getElementById('bbl-nsfl');if(t)t.checked=false;});
   }
