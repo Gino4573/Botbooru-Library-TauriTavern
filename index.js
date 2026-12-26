@@ -14,7 +14,7 @@ import { processDroppedFiles } from '../../../../script.js';
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
     if (state.token) headers.set('Authorization', 'Bearer ' + state.token);
-    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body });
+    var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body, signal: options.signal });
     var raw = await response.text(), data = {};
     // A protection / rate-limit page comes back as HTML, not JSON. Never show it as an error text.
     var isHtml = /^\s*<(!doctype|html|head|body)/i.test(raw);
@@ -423,7 +423,7 @@ import { processDroppedFiles } from '../../../../script.js';
   function setPopularSummary(done, total, failed) {
     var summary = document.getElementById('bbl-tag-index-summary');
     if (!summary) return;
-    var text = 'Popular tags · based on the most favorited cards · the number is how many bots have the tag.';
+    var text = 'Popular tags · based on the most favorited cards · ~ indicates frequency in the scanned sample.';
     if (tagNetPaused()) text = 'Botbooru is limiting requests, so counting is paused. Close and reopen the index in a minute to continue.';
     else if (done < total) text += ' Counting ' + done + '/' + total + '…';
     else if (failed) text += ' ' + failed + ' count' + (failed === 1 ? '' : 's') + ' could not load: close and reopen to retry.';
@@ -443,29 +443,17 @@ import { processDroppedFiles } from '../../../../script.js';
         return '<section class="bb-tag-index-group"><h4>' + esc(categoryLabel(g.key)) + '</h4><div class="bb-tag-index-category">' +
           g.tags.map(function(tag) {
             return '<button type="button" class="bb-tag-index-tag" data-index-tag="' + esc(tag) + '">' + tagMarkup(tag) +
-              '<small data-count-for="' + esc(tag) + '">' + countText(cachedCount(tag), false) + '</small></button>';
+              '<small data-count-for="' + esc(tag) + '">' + (cachedCount(tag) ? countText(cachedCount(tag), false) : '~' + ((corpus.counts.get(tag) || {}).sample || 0)) + '</small></button>';
           }).join('') + '</div></section>';
       }).join('') || '<p class="bb-empty">No tags were found.</p>';
       list.scrollTop = top;
       listMode = 'popular';
       listSig = sig;
     }
-    var all = [];
-    groups.forEach(function(g) { all = all.concat(g.tags); });
-    function isCurrent() { return token === popularToken && tagIndexCorpus === corpus && isTagIndexOpen() && !tagQueryValue(); }
-    var failedNow = 0;
-    setPopularSummary(all.filter(function(t) { return cachedCount(t); }).length, all.length, 0);
-    fillCounts(all, isCurrent, function(done, total) {
-      var cachedNow = all.filter(function(t) { return cachedCount(t); }).length;
-      setPopularSummary(cachedNow, all.length, 0);
-    }).then(function() {
-      if (!isCurrent()) return;
-      failedNow = all.filter(function(t) { return !cachedCount(t); }).length;
-      setPopularSummary(all.length, all.length, failedNow);
-      // Real counts may reorder a category: redraw once, keeping the scroll position.
-      var next = popularGroups(corpus).map(function(g) { return g.key + ':' + g.tags.join(','); }).join('|');
-      if (next !== listSig) renderPopularTags();
-    });
+    // Popular tags are derived from the cached corpus. Do not launch a count
+    // request for every visible tag: that background fan-out made the index
+    // compete with the main gallery and caused avoidable mobile lag.
+    setPopularSummary(0, 0, 0);
   }
 
   // ---- tag search -----------------------------------------------------------
@@ -528,7 +516,7 @@ import { processDroppedFiles } from '../../../../script.js';
     else { listMode = ''; list.innerHTML = '<p class="bb-empty">Searching…</p>'; }
     if (q1.length >= 2) {
       try {
-        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 4, batch: 4 });
+        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 3, batch: 2 });
         if (run !== tagSearchRun) return;
         rememberTags(res.posts);
         collect();
@@ -566,7 +554,7 @@ import { processDroppedFiles } from '../../../../script.js';
     if (!(input && input.value.trim())) list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
     try {
       var res = await crawlPosts(blacklistTerms().join(' '), 'favorites', {
-        maxPages: TAG_CORPUS_MAX_PAGES, batch: 4,
+        maxPages: TAG_CORPUS_MAX_PAGES, batch: 2,
         shouldStop: function() { return run !== tagIndexRun; },
         onProgress: function(n) { if (run === tagIndexRun && !(input && input.value.trim())) summary.textContent = 'Scanning cards… ' + n; }
       });
@@ -646,8 +634,19 @@ import { processDroppedFiles } from '../../../../script.js';
   var scrollObserver = null;
   var lastAutoLoadScrollTop = -1;
   var dateScanPages = 0;
+  var searchRun = 0;
+  var searchController = null;
+  function cancelSearch() {
+    searchRun++;
+    if (searchController) { searchController.abort(); searchController = null; }
+    state.loading = false;
+  }
   async function search(reset) {
+    if (reset) cancelSearch();
     if (state.loading || (!reset && !state.hasMore)) return;
+    var run = ++searchRun;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    searchController = controller;
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
     if (state.timeWindow === 'specific' && !validSpecificDateRange()) { status(state.dateFrom && state.dateTo ? 'Enter valid dates (GG/MM/AAAA), with From on or before To.' : 'Enter both dates as GG/MM/AAAA for Specific date.', true); return; }
@@ -677,7 +676,8 @@ import { processDroppedFiles } from '../../../../script.js';
         }
         if (!match) throw new Error('Uploader not found yet. Browse some cards in Name mode first, then pick the suggested name.');
         var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: 'latest' });
-        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
+        var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString(), { signal: controller ? controller.signal : undefined });
+        if (run !== searchRun) return;
         rows = Array.isArray(userData.uploads) ? sortUploaderRows(userData.uploads) : [];
         if (state.sort === 'random') rows = rows.slice().sort(function(){ return Math.random() - 0.5; });
         state.uploaderName = userData.username || ('#' + match[1]);
@@ -694,7 +694,8 @@ import { processDroppedFiles } from '../../../../script.js';
         if (state.sort === 'curated') q.set('curated_sort', 'recent');
         if (!state.nsfw) q.set('sfw_only','true');
         q.set('include_lorebook_tokens', 'true');
-        var d = await api('/posts/?' + q.toString());
+        var d = await api('/posts/?' + q.toString(), { signal: controller ? controller.signal : undefined });
+        if (run !== searchRun) return;
         rows = Array.isArray(d) ? d : (d.posts || d.items || []);
         state.posts = state.posts.concat(rows);
         state.offset += rows.length;
@@ -707,9 +708,14 @@ import { processDroppedFiles } from '../../../../script.js';
       status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? ' · searching older uploads…' : ' · scroll for more') : ' · end of results'));
       var resultSentinel = document.getElementById('bbl-sentinel');
       if (resultSentinel) resultSentinel.textContent = state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? 'Searching older uploads…' : 'Scroll to load more…') : 'End of results';
-    } catch (e) { requestFailed = true; if (e && e.rateLimited) tagNetBackoff(e); status('Botbooru: ' + e.message, true); }
+    } catch (e) {
+      if (run !== searchRun || (e && e.name === 'AbortError')) return;
+      requestFailed = true; if (e && e.rateLimited) tagNetBackoff(e); status('Botbooru: ' + e.message, true);
+    }
     finally {
+      if (run !== searchRun) return;
       state.loading = false;
+      if (searchController === controller) searchController = null;
       var sentinel = document.getElementById('bbl-sentinel');
       if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
         var dateMode = state.timeWindow === 'specific';
