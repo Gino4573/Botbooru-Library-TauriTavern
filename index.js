@@ -713,8 +713,9 @@ import { processDroppedFiles } from '../../../../script.js';
           // This prevents an empty filtered page from keeping the sentinel in view
           // and triggering an endless request loop.
           var currentScrollTop = panel.scrollTop;
-          if (lastAutoLoadScrollTop >= 0 && currentScrollTop <= lastAutoLoadScrollTop) return;
-          lastAutoLoadScrollTop = currentScrollTop;
+          var hasVisibleDateMatches = state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);});
+          if (hasVisibleDateMatches && lastAutoLoadScrollTop >= 0 && currentScrollTop <= lastAutoLoadScrollTop) return;
+          lastAutoLoadScrollTop = hasVisibleDateMatches ? currentScrollTop : -1;
         }
         search(false);
       }, { root: panel, rootMargin: '500px 0px' });
