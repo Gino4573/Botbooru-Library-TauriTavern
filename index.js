@@ -156,52 +156,374 @@ import { processDroppedFiles } from '../../../../script.js';
     { key: 'nsfl', label: 'NSFL' },
     { key: 'languages', label: 'Languages' }
   ];
-  var tagIndexLoading = false;
-  var tagIndexLoaded = false;
+  // ---------------------------------------------------------------------------
+  // Tag index
+  //
+  // Rule: a number is only shown once it was produced the same way the grid
+  // produces its results when you tap that tag: same search request, same
+  // paging rule, same exact-tag filter. Until then the chip shows "…".
+  // Nothing is ever estimated from a sample of cards. The sample (the most
+  // favorited cards) is only used to decide WHICH tags to list as popular.
+  // ---------------------------------------------------------------------------
+  var TAG_PAGE_SIZE = 30;
+  var TAG_CORPUS_MAX_PAGES = 30;      // ~900 most favorited cards scanned to pick popular candidates
+  var TAG_COUNT_MAX_PAGES = 40;       // ~1200 cards; beyond that a count is shown as "N+"
+  var TAG_COUNT_TTL = 10 * 60 * 1000; // verified counts are reused for 10 minutes
+  var TAG_POPULAR_PER_CATEGORY = 12;
+  var TAG_SEARCH_MAX_ROWS = 12;
+  var tagIndexRun = 0;
+  var tagIndexCorpus = null;          // { sig, counts: Map(tag -> {tag, category, sample, fav}), total, ready }
+  var tagCountJobs = new Map();       // key -> Promise<{count, capped}>  (in flight)
+  var tagCountDone = new Map();       // key -> {count, capped, at}       (verified)
+  var knownTags = new Map();          // every tag seen in any response: feeds the search box
+  var popularToken = 0;
+  var tagSearchRun = 0;
+  var tagSearchTimer = null;
+  var listMode = '';                  // what #bbl-tag-index-list shows now: 'popular' | 'search' | ''
+  var listSig = '';
+
+  function tagSig() { return (state.nsfw ? 1 : 0) + '|' + (state.nsfl ? 1 : 0) + '|' + state.blacklist.join(','); }
+  function categoryOf(tag) { var c = tagCategory(tag); return c === 'language' ? 'languages' : c; }
+  function categoryLabel(key) {
+    var found = TAG_INDEX_CATEGORIES.filter(function(c) { return c.key === key; })[0];
+    return found ? found.label : key.charAt(0).toUpperCase() + key.slice(1);
+  }
+  function blacklistTerms() { return state.blacklist.map(function(tag) { return '-' + tag; }); }
+  function matchesTag(post, tag) {
+    var wanted = normalizeTagQuery(tag);
+    return normalizedTags(post).some(function(t) { return normalizeTagQuery(t) === wanted; });
+  }
+  function isTagIndexOpen() { var m = document.getElementById('bbl-tag-index'); return !!m && !m.classList.contains('bb-hidden'); }
+  function tagQueryValue() { var i = document.getElementById('bbl-tag-index-query'); return i ? i.value.trim() : ''; }
+  function sleep(ms) { return new Promise(function(resolve) { setTimeout(resolve, ms); }); }
+  function rememberTags(posts) {
+    (posts || []).forEach(function(p) { normalizedTags(p).forEach(function(t) { knownTags.set(t, true); }); });
+  }
+  function tagVisible(tag) {
+    return !(categoryOf(tag) === 'nsfl' && !state.nsfl) && state.blacklist.indexOf(tag) < 0;
+  }
+
+  // ---- fetching -------------------------------------------------------------
+  // Same endpoint and filters as the grid. One retry, because on a phone a single
+  // dropped request must not turn into a wrong number.
+  async function fetchTagPage(q, offset, sort) {
+    var params = new URLSearchParams({ q: q, sort: sort, limit: String(TAG_PAGE_SIZE), offset: String(offset) });
+    if (!state.nsfw) params.set('sfw_only', 'true');
+    for (var attempt = 0; ; attempt++) {
+      try {
+        var data = await api('/posts/?' + params.toString());
+        return Array.isArray(data) ? data : (data.posts || data.items || []);
+      } catch (e) {
+        if (attempt >= 1) throw e;
+        await sleep(600);
+      }
+    }
+  }
+
+  // Pages through /posts/. `complete` is true only when the end of the results was
+  // really reached, using the same rule as the grid (a page with fewer than 30 rows
+  // is the last one). A page cap or a failed request gives complete = false, so the
+  // caller can show "N+" instead of pretending the number is final.
+  //   opts: maxPages, batch (parallel pages), probe (fetch page 1 alone first, so a
+  //   tag with a handful of cards costs one request), shouldStop, onProgress
+  async function crawlPosts(q, sort, opts) {
+    var byId = new Map(), page = 0, complete = false, failed = false, stopped = false;
+    var probe = !!opts.probe;
+    while (page < opts.maxPages && !complete && !failed) {
+      var n = Math.min(probe ? 1 : (opts.batch || 1), opts.maxPages - page), jobs = [];
+      probe = false;
+      for (var i = 0; i < n; i++) {
+        jobs.push(fetchTagPage(q, (page + i) * TAG_PAGE_SIZE, sort).then(
+          function(rows) { return { rows: rows }; },
+          function(err) { return { err: err }; }));
+      }
+      var results = await Promise.all(jobs);
+      var before = byId.size;
+      for (var r = 0; r < results.length; r++) {
+        if (results[r].err) { if (page + r === 0) throw results[r].err; failed = true; break; }
+        var rows = results[r].rows;
+        rows.forEach(function(p) {
+          var id = p && p.id != null ? String(p.id) : 'row' + byId.size;
+          if (!byId.has(id)) byId.set(id, p);
+        });
+        if (rows.length < TAG_PAGE_SIZE) { complete = true; break; }
+      }
+      page += n;
+      // The API stopped handing out new cards (e.g. it ignores a huge offset).
+      if (!complete && !failed && byId.size === before) complete = true;
+      if (opts.onProgress) opts.onProgress(byId.size);
+      if (opts.shouldStop && opts.shouldStop()) { stopped = true; break; }
+    }
+    return { posts: Array.from(byId.values()), complete: complete, failed: failed, stopped: stopped };
+  }
+
+  async function runLimited(items, limit, worker) {
+    var index = 0;
+    var lanes = [];
+    for (var l = 0; l < Math.min(limit, items.length); l++) {
+      lanes.push((async function() {
+        while (index < items.length) { var item = items[index++]; await worker(item); }
+      })());
+    }
+    await Promise.all(lanes);
+  }
+
+  // ---- exact counts ---------------------------------------------------------
+  function countKey(tag) { return tagSig() + '|' + tag; }
+  function cachedCount(tag) {
+    var key = countKey(tag), hit = tagCountDone.get(key);
+    if (hit && Date.now() - hit.at > TAG_COUNT_TTL) { tagCountDone.delete(key); return null; }
+    return hit || null;
+  }
+  function countText(info, long) {
+    if (!info) return '…';
+    if (info.failed) return '?';
+    var n = info.count + (info.capped ? '+' : '');
+    return long ? n + ((info.count === 1 && !info.capped) ? ' bot' : ' bots') : n;
+  }
+
+  // Number of cards carrying one tag: what the grid will show after you tap it.
+  function countTag(tag) {
+    var hit = cachedCount(tag);
+    if (hit) return Promise.resolve(hit);
+    var key = countKey(tag);
+    if (!tagCountJobs.has(key)) {
+      var job = (async function() {
+        var q = [tag].concat(blacklistTerms()).join(' ');
+        var res = await crawlPosts(q, 'latest', { maxPages: TAG_COUNT_MAX_PAGES, batch: 3, probe: true });
+        rememberTags(res.posts);
+        var n = res.posts.filter(function(p) { return passesBlacklist(p) && matchesTag(p, tag); }).length;
+        var info = { count: n, capped: !res.complete, at: Date.now() };
+        // A crawl cut short by an error is only a lower bound: show it, never keep it.
+        if (!res.failed) tagCountDone.set(key, info);
+        return info;
+      })();
+      var clear = function() { tagCountJobs.delete(key); };
+      job.then(clear, clear);
+      tagCountJobs.set(key, job);
+    }
+    return tagCountJobs.get(key);
+  }
+
+  function setCountEl(tag, info) {
+    document.querySelectorAll('#bbl-tag-index-list [data-count-for]').forEach(function(el) {
+      if (el.getAttribute('data-count-for') !== tag) return;
+      el.textContent = countText(info, el.hasAttribute('data-count-long'));
+    });
+  }
+
+  // Shows every number that is already verified at once, then verifies the rest
+  // (3 tags at a time). Resolves when all of them are settled.
+  function fillCounts(tags, isCurrent, onEach) {
+    var todo = [];
+    tags.forEach(function(tag) {
+      var hit = cachedCount(tag);
+      if (hit) setCountEl(tag, hit); else todo.push(tag);
+    });
+    var done = 0;
+    return runLimited(todo, 3, async function(tag) {
+      if (!isCurrent()) return;
+      try { var info = await countTag(tag); if (isCurrent()) setCountEl(tag, info); }
+      catch (_) { if (isCurrent()) setCountEl(tag, { failed: true }); }
+      done++;
+      if (onEach && isCurrent()) onEach(done, todo.length);
+    });
+  }
+
+  // ---- popular tags ---------------------------------------------------------
+  function tallyTags(posts) {
+    var counts = new Map();
+    posts.forEach(function(post) {
+      if (!passesBlacklist(post)) return;
+      var fav = metricValue(post, ['favorites', 'favorite_count', 'favorites_count', 'favoriteCount']);
+      new Set(normalizedTags(post)).forEach(function(tag) {
+        var category = categoryOf(tag);
+        if (category === 'nsfl' && !state.nsfl) return;
+        var item = counts.get(tag) || { tag: tag, category: category, sample: 0, fav: 0 };
+        item.sample++;
+        item.fav += fav;
+        counts.set(tag, item);
+      });
+    });
+    return counts;
+  }
+
+  // Candidates per category come from the sample. Once their real counts are
+  // known the group is ordered by them, so the list reads top to bottom.
+  function popularGroups(corpus) {
+    var groups = new Map();
+    corpus.counts.forEach(function(item) {
+      if (!groups.has(item.category)) groups.set(item.category, []);
+      groups.get(item.category).push(item);
+    });
+    var known = TAG_INDEX_CATEGORIES.map(function(c) { return c.key; });
+    var order = known.concat(Array.from(groups.keys()).filter(function(k) { return known.indexOf(k) < 0; }).sort());
+    var out = [];
+    order.forEach(function(key) {
+      var items = groups.get(key);
+      if (!items || !items.length) return;
+      items = items.slice().sort(function(a, b) { return b.sample - a.sample || b.fav - a.fav || a.tag.localeCompare(b.tag); }).slice(0, TAG_POPULAR_PER_CATEGORY);
+      var allKnown = items.every(function(item) { var c = cachedCount(item.tag); return c && !c.failed; });
+      if (allKnown) items = items.slice().sort(function(a, b) { return cachedCount(b.tag).count - cachedCount(a.tag).count || b.sample - a.sample || a.tag.localeCompare(b.tag); });
+      out.push({ key: key, tags: items.map(function(item) { return item.tag; }) });
+    });
+    return out;
+  }
+
+  function setPopularSummary(done, total, failed) {
+    var summary = document.getElementById('bbl-tag-index-summary');
+    if (!summary) return;
+    var text = 'Popular tags · based on the most favorited cards · the number is how many bots have the tag.';
+    if (done < total) text += ' Counting ' + done + '/' + total + '…';
+    else if (failed) text += ' ' + failed + ' count' + (failed === 1 ? '' : 's') + ' could not load: close and reopen to retry.';
+    summary.textContent = text;
+  }
+
+  function renderPopularTags() {
+    var list = document.getElementById('bbl-tag-index-list');
+    var corpus = tagIndexCorpus;
+    if (!list || !corpus || !corpus.ready) return;
+    var token = ++popularToken;
+    var groups = popularGroups(corpus);
+    var sig = groups.map(function(g) { return g.key + ':' + g.tags.join(','); }).join('|');
+    if (!(listMode === 'popular' && listSig === sig)) {
+      var top = listMode === 'popular' ? list.scrollTop : 0;
+      list.innerHTML = groups.map(function(g) {
+        return '<section class="bb-tag-index-group"><h4>' + esc(categoryLabel(g.key)) + '</h4><div class="bb-tag-index-category">' +
+          g.tags.map(function(tag) {
+            return '<button type="button" class="bb-tag-index-tag" data-index-tag="' + esc(tag) + '">' + tagMarkup(tag) +
+              '<small data-count-for="' + esc(tag) + '">' + countText(cachedCount(tag), false) + '</small></button>';
+          }).join('') + '</div></section>';
+      }).join('') || '<p class="bb-empty">No tags were found.</p>';
+      list.scrollTop = top;
+      listMode = 'popular';
+      listSig = sig;
+    }
+    var all = [];
+    groups.forEach(function(g) { all = all.concat(g.tags); });
+    function isCurrent() { return token === popularToken && tagIndexCorpus === corpus && isTagIndexOpen() && !tagQueryValue(); }
+    var failedNow = 0;
+    setPopularSummary(all.filter(function(t) { return cachedCount(t); }).length, all.length, 0);
+    fillCounts(all, isCurrent, function(done, total) {
+      var cachedNow = all.filter(function(t) { return cachedCount(t); }).length;
+      setPopularSummary(cachedNow, all.length, 0);
+    }).then(function() {
+      if (!isCurrent()) return;
+      failedNow = all.filter(function(t) { return !cachedCount(t); }).length;
+      setPopularSummary(all.length, all.length, failedNow);
+      // Real counts may reorder a category: redraw once, keeping the scroll position.
+      var next = popularGroups(corpus).map(function(g) { return g.key + ':' + g.tags.join(','); }).join('|');
+      if (next !== listSig) renderPopularTags();
+    });
+  }
+
+  // ---- tag search -----------------------------------------------------------
+  function tagMatches(tag, q1, q2) {
+    var t = String(tag).toLowerCase();
+    return t.indexOf(q2) !== -1 || t.replace(/_/g, ' ').indexOf(q1) !== -1;
+  }
+
+  function tagWeight(tag) {
+    var hit = cachedCount(tag);
+    if (hit) return hit.count;
+    var item = tagIndexCorpus && tagIndexCorpus.counts.get(tag);
+    return item ? item.sample : 0;
+  }
+
+  function renderTagResults(q1, found, run) {
+    var list = document.getElementById('bbl-tag-index-list');
+    if (!list) return;
+    function rank(tag) { var label = tagLabel(tag).toLowerCase(); return label === q1 ? 0 : label.indexOf(q1) === 0 ? 1 : 2; }
+    var rows = Array.from(found.keys()).sort(function(a, b) {
+      return rank(a) - rank(b) || tagWeight(b) - tagWeight(a) || a.localeCompare(b);
+    }).slice(0, TAG_SEARCH_MAX_ROWS);
+    var sig = rows.join('|');
+    if (!(listMode === 'search' && listSig === sig)) {
+      list.innerHTML = '<div class="bb-tag-index-results">' + rows.map(function(tag) {
+        return '<button type="button" class="bb-tag-index-result" data-index-tag="' + esc(tag) + '">' +
+          tagMarkup(tag) +
+          '<span class="bb-tag-index-result-cat">' + esc(categoryLabel(categoryOf(tag))) + '</span>' +
+          '<span class="bb-tag-index-result-count" data-count-for="' + esc(tag) + '" data-count-long="1">' + countText(cachedCount(tag), true) + '</span></button>';
+      }).join('') + '</div>';
+      list.scrollTop = 0;
+      listMode = 'search';
+      listSig = sig;
+    }
+    fillCounts(rows, function() { return run === tagSearchRun && isTagIndexOpen(); });
+  }
+
+  async function runTagSearch(raw) {
+    var list = document.getElementById('bbl-tag-index-list');
+    var summary = document.getElementById('bbl-tag-index-summary');
+    if (!list || !summary) return;
+    var run = ++tagSearchRun;
+    popularToken++;   // stops any popular-tags counting that is still running
+    var q1 = String(raw || '').trim().toLowerCase();
+    if (!q1) {
+      if (tagIndexCorpus && tagIndexCorpus.ready) renderPopularTags();
+      else { listMode = ''; summary.textContent = 'Scanning cards…'; list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>'; }
+      return;
+    }
+    var q2 = q1.replace(/\s+/g, '_');
+    var found = new Map();
+    function collect() {
+      knownTags.forEach(function(_, tag) {
+        if (!found.has(tag) && tagVisible(tag) && tagMatches(tag, q1, q2)) found.set(tag, 1);
+      });
+    }
+    collect();
+    summary.textContent = 'Tags matching “' + String(raw).trim() + '” · category and number of bots';
+    if (found.size) renderTagResults(q1, found, run);
+    else { listMode = ''; list.innerHTML = '<p class="bb-empty">Searching…</p>'; }
+    if (q1.length >= 2) {
+      try {
+        var res = await crawlPosts([q2].concat(blacklistTerms()).join(' '), 'favorites', { maxPages: 4, batch: 4 });
+        if (run !== tagSearchRun) return;
+        rememberTags(res.posts);
+        collect();
+      } catch (_) {}
+    }
+    if (run !== tagSearchRun) return;
+    if (!found.size) { listMode = ''; list.innerHTML = '<p class="bb-empty">No tag matches “' + esc(String(raw).trim()) + '”. Check the spelling or try a shorter word.</p>'; return; }
+    renderTagResults(q1, found, run);
+  }
+
   async function renderTagIndex() {
     var list = document.getElementById('bbl-tag-index-list');
     var summary = document.getElementById('bbl-tag-index-summary');
-    if (!list || !summary || tagIndexLoading) return;
-    if (tagIndexLoaded) return;
-    tagIndexLoading = true;
-    summary.textContent = 'Popular tags · based on the most favorited cards';
-    list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
+    var input = document.getElementById('bbl-tag-index-query');
+    if (!list || !summary) return;
+    var sig = tagSig();
+    function showCurrentView() {
+      if (input && input.value.trim()) runTagSearch(input.value); else renderPopularTags();
+    }
+    if (tagIndexCorpus && tagIndexCorpus.sig === sig) {
+      if (tagIndexCorpus.ready) showCurrentView();
+      return; // still scanning: the running scan will render when done
+    }
+    var run = ++tagIndexRun;
+    var corpus = { sig: sig, counts: new Map(), total: 0, ready: false };
+    tagIndexCorpus = corpus;
+    listMode = '';
+    summary.textContent = 'Scanning cards…';
+    if (!(input && input.value.trim())) list.innerHTML = '<p class="bb-empty">Loading popular tags…</p>';
     try {
-      var params = new URLSearchParams({ q: '', sort: 'favorites', limit: '30', offset: '0' });
-      if (!state.nsfw) params.set('sfw_only', 'true');
-      var data = await api('/posts/?' + params.toString());
-      var posts = Array.isArray(data) ? data : (data.posts || data.items || []);
-      var counts = new Map();
-      posts.forEach(function(post) {
-        var unique = new Set(normalizedTags(post));
-        unique.forEach(function(tag) {
-          var category = tagCategory(tag);
-          if (category === 'nsfl' && !state.nsfl) return;
-          var item = counts.get(tag) || { tag: tag, category: category, count: 0 };
-          item.count++;
-          counts.set(tag, item);
-        });
+      var res = await crawlPosts(blacklistTerms().join(' '), 'favorites', {
+        maxPages: TAG_CORPUS_MAX_PAGES, batch: 4,
+        shouldStop: function() { return run !== tagIndexRun; },
+        onProgress: function(n) { if (run === tagIndexRun && !(input && input.value.trim())) summary.textContent = 'Scanning cards… ' + n; }
       });
-      var html = TAG_INDEX_CATEGORIES.map(function(category) {
-        var tags = Array.from(counts.values()).filter(function(item) {
-          return item.category === category.key || (category.key === 'characters' && item.category === 'character') ||
-            (category.key === 'scenarios' && item.category === 'scenario') ||
-            (category.key === 'languages' && item.category === 'language');
-        }).sort(function(a,b) { return b.count - a.count || a.tag.localeCompare(b.tag); }).slice(0, 12);
-        if (!tags.length) return '';
-        return '<section class="bb-tag-index-group"><h4>' + esc(category.label) + '</h4><div class="bb-tag-index-category">' +
-          tags.map(function(item) {
-            return '<button type="button" class="bb-tag-index-tag" data-index-tag="' + esc(item.tag) + '">' +
-              tagMarkup(item.tag) + '<small>' + item.count + '</small></button>';
-          }).join('') + '</div></section>';
-      }).join('');
-      list.innerHTML = html || '<p class="bb-empty">No tags were found in the popular cards.</p>';
-      tagIndexLoaded = true;
+      if (run !== tagIndexRun) return;
+      rememberTags(res.posts);
+      corpus.counts = tallyTags(res.posts);
+      corpus.total = res.posts.length;
+      corpus.ready = true;
+      showCurrentView();
     } catch (error) {
-      summary.textContent = 'Could not load popular tags.';
+      if (run !== tagIndexRun) return;
+      tagIndexCorpus = null;
+      summary.textContent = 'Could not load tags.';
       list.innerHTML = '<p class="bb-empty">' + esc(error.message || 'Please try again.') + '</p>';
-    } finally {
-      tagIndexLoading = false;
     }
   }
   function metricValue(post, keys) {
@@ -321,6 +643,7 @@ import { processDroppedFiles } from '../../../../script.js';
         state.offset += rows.length;
         state.hasMore = rows.length === 30;
       }
+      rememberTags(rows);
       render();
       discoverUploaderNames();
       var visibleCount = state.posts.filter(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);}).length;
@@ -659,19 +982,26 @@ import { processDroppedFiles } from '../../../../script.js';
     var launchLogo = document.createElement('img'); launchLogo.src = BASE + '/favicon.ico'; launchLogo.alt = 'Botbooru'; launchLogo.draggable = false; b.appendChild(launchLogo);
     b.addEventListener('click', open);
     var root = document.createElement('div'); root.id = 'bbl-overlay'; root.className = 'bb-overlay bb-hidden';
-    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-tag-index-open" aria-label="Tag index" title="Tag index"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg></button><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option><option value="specific">Specific date</option></select></div><div class="bb-date-range bb-hidden" id="bbl-date-range"><label>From<input type="text" id="bbl-date-from" aria-label="From date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label><span>to</span><label>To<input type="text" id="bbl-date-to" aria-label="To date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-tag-index"><div class="bb-dialog bb-tag-index-dialog"><header class="bb-sheet-head"><h3>Tag Index</h3><button type="button" class="bb-icon" id="bbl-tag-index-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><p class="bb-preview-muted" id="bbl-tag-index-summary"></p><div id="bbl-tag-index-list" class="bb-tag-index-list"></div></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
+    root.innerHTML = '<section class="bb-panel"><div class="bb-top"><header class="bb-head"><h2>Botbooru</h2><div class="bb-head-actions"><button type="button" class="bb-icon" id="bbl-tag-index-open" aria-label="Tag index" title="Tag index"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg></button><button type="button" class="bb-icon" id="bbl-settings-open" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button type="button" class="bb-icon" id="bbl-account" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button><button type="button" class="bb-icon" id="bbl-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></header><div class="bb-tools"><div class="bb-searchbar"><input id="bbl-query" type="search" enterkeyhint="search" placeholder="Search characters and tags"><button type="button" class="bb-icon bb-primary" id="bbl-search" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg></button></div><div class="bb-seg" id="bbl-seg" role="group" aria-label="Search by"><button type="button" data-mode="normal">Name</button><button type="button" data-mode="tags">Tags</button><button type="button" data-mode="uploader">Uploader</button></div><select id="bbl-search-mode" class="bb-hidden"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><div class="bb-filters"><select id="bbl-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select><select id="bbl-time-window" aria-label="Popularity time range"><option value="day">Last 24 hours</option><option value="week">Last week</option><option value="month">Last month</option><option value="all">All time</option><option value="specific">Specific date</option></select></div><div class="bb-date-range bb-hidden" id="bbl-date-range"><label>From<input type="text" id="bbl-date-from" aria-label="From date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label><span>to</span><label>To<input type="text" id="bbl-date-to" aria-label="To date, DD/MM/YYYY" placeholder="GG/MM/AAAA" inputmode="numeric" maxlength="10" autocomplete="off"></label></div></div></div><div id="bbl-uploader-suggestions" class="bb-uploader-suggestions bb-hidden"></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><header class="bb-sheet-head"><h3>Settings</h3><button type="button" class="bb-icon" id="bbl-settings-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="favorites">Most favorited</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option><option value="curated">Curated</option><option value="random">Randomized</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-tag-index"><div class="bb-dialog bb-tag-index-dialog"><header class="bb-sheet-head"><h3>Tag Index</h3><button type="button" class="bb-icon" id="bbl-tag-index-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><input id="bbl-tag-index-query" class="bb-tag-index-search" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search a tag: see its category and how many bots use it"><p class="bb-preview-muted" id="bbl-tag-index-summary"></p><div id="bbl-tag-index-list" class="bb-tag-index-list"></div></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><header class="bb-sheet-head"><h3>Botbooru account</h3><button type="button" class="bb-icon" id="bbl-login-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
     document.body.appendChild(root);
     document.getElementById('bbl-close').onclick = function(){root.classList.add('bb-hidden');};
     var tagIndex = document.getElementById('bbl-tag-index');
     document.getElementById('bbl-tag-index-open').onclick = function(){ tagIndex.classList.remove('bb-hidden'); renderTagIndex(); };
     document.getElementById('bbl-tag-index-close').onclick = function(){ tagIndex.classList.add('bb-hidden'); };
     tagIndex.onclick = function(e){ if(e.target === tagIndex) tagIndex.classList.add('bb-hidden'); };
+    var tagQueryInput = document.getElementById('bbl-tag-index-query');
+    tagQueryInput.addEventListener('input', function(){ clearTimeout(tagSearchTimer); tagSearchTimer = setTimeout(function(){ runTagSearch(tagQueryInput.value); }, 300); });
+    tagQueryInput.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tagSearchTimer); runTagSearch(tagQueryInput.value); } });
     document.getElementById('bbl-tag-index-list').addEventListener('click', function(e){
       var choice = e.target.closest('[data-index-tag]');
       if (!choice) return;
       state.searchMode = 'tags';
       state.query = choice.getAttribute('data-index-tag') || '';
       state.uploader = '';
+      // The number in the index counts every bot with the tag. A leftover "last
+      // day / week / month / specific date" filter would silently shrink the grid.
+      if (state.timeWindow !== 'all') { state.timeWindow = 'all'; document.getElementById('bbl-time-window').value = 'all'; }
+      syncSortControls();
       document.getElementById('bbl-search-mode').value = 'tags';
       document.getElementById('bbl-query').value = state.query;
       syncSeg();

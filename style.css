@@ -114,3 +114,10 @@
 #bbl-overlay .bb-tag-index-tag{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:5px 8px;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,.14));border-radius:8px;background:var(--SmartThemeBlurTintColor,rgba(255,255,255,.035));color:inherit;cursor:pointer}
 #bbl-overlay .bb-tag-index-tag .bb-tag{min-width:0;justify-content:center}
 #bbl-overlay .bb-tag-index-tag small{font-size:.72rem;color:var(--SmartThemeEmColor,var(--muted));opacity:.8}
+
+#bbl-overlay .bb-tag-index-search{width:100%;box-sizing:border-box;height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,.14));background:var(--SmartThemeBlurTintColor,rgba(255,255,255,.05));color:inherit;font:inherit}
+#bbl-overlay .bb-tag-index-results{display:flex;flex-direction:column;gap:6px;padding-top:6px}
+#bbl-overlay .bb-tag-index-result{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;text-align:left;border:1px solid var(--SmartThemeBorderColor,rgba(255,255,255,.14));border-radius:10px;background:var(--SmartThemeBlurTintColor,rgba(255,255,255,.05));color:inherit;font:inherit;cursor:pointer}
+#bbl-overlay .bb-tag-index-result .bb-tag{min-width:0;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+#bbl-overlay .bb-tag-index-result-cat{flex:1;min-width:0;font-size:.8rem;opacity:.75}
+#bbl-overlay .bb-tag-index-result-count{font-size:.85rem;font-weight:600;white-space:nowrap}
