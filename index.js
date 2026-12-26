@@ -107,9 +107,11 @@ import { processDroppedFiles } from '../../../../script.js';
     var value = String(tag || '').toLowerCase();
     var split = value.indexOf(':');
     var category = split < 0 ? 'general' : value.slice(0, split);
-    if (category === 'character') category = 'characters';
+    if (category === 'character' || category === 'char') category = 'characters';
     if (category === 'scenario') category = 'scenarios';
-    if (category === 'language') category = 'languages';
+    if (category === 'language') category = 'language';
+    if (category === 'copy') category = 'copyright';
+    if (category === 'art') category = 'artist';
     return category;
   }
   function sortedTags(tags) {
@@ -127,7 +129,9 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function tagMarkup(tag) {
     var category = tagCategory(tag);
-    return '<span class="bb-tag bb-tag-' + esc(category) + '" title="' + esc(category) + '">' + esc(tagLabel(tag)) + '</span>';
+    var known = ['writer','artist','characters','copyright','scenario','scenarios','general','meta','nsfl','language','_fallback'];
+    var cssCategory = known.indexOf(category) >= 0 ? category : 'general';
+    return '<span class="bb-tag bb-tag-' + esc(cssCategory) + '" title="' + esc(category) + '">' + esc(tagLabel(tag)) + '</span>';
   }
   var TAG_CATEGORY_ALIASES = {
     scenario: 'scenarios', scenarios: 'scenarios',
@@ -173,7 +177,7 @@ import { processDroppedFiles } from '../../../../script.js';
       var ratingBadge = isNsfl
         ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>'
         : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
-      var cardTags = sortedTags(normalizedTags(p).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; })).slice(0,3);
+      var cardTags = sortedTags(normalizedTags(p).filter(function(t){ return t !== 'nsfw' && t !== 'nsfl'; }));
       return '<article class="bb-card"><button type="button" class="bb-card-open" data-preview="' + id + '"><span class="bb-card-image">' + ratingBadge + '<img loading="lazy" src="' + esc(img) + '" alt=""></span><strong>' + name + '</strong>' + (state.showTags ? '<span class="bb-card-tags">' + cardTags.map(tagMarkup).join('') + '</span>' : '') + '</button><button type="button" class="bb-btn bb-primary" data-import="' + id + '">Import</button></article>';
     }).join('') || '<p class="bb-empty">No characters to show. Try another search or check your filters.</p>';
   }
