@@ -44,6 +44,8 @@ import { processDroppedFiles } from '../../../../script.js';
     try {
       var q = new URLSearchParams({ q: state.query, sort: state.sort, limit: '30', offset: String(state.offset) });
       if (!state.nsfw) q.set('sfw_only','true');
+      // Match Botbooru's full token tally, including any attached lorebook.
+      q.set('include_lorebook_tokens', 'true');
       var d = await api('/posts/?' + q.toString());
       var rows = Array.isArray(d) ? d : (d.posts || d.items || []);
       state.posts = state.posts.concat(rows);
@@ -71,21 +73,14 @@ import { processDroppedFiles } from '../../../../script.js';
     }, 0)));
   }
   function findOfficialTokenCount(objects) {
-    var keys = ['token_count', 'tokens_count', 'total_tokens', 'token_amount', 'tokens', 'character_tokens', 'prompt_tokens'];
-    var queue = (objects || []).filter(Boolean).map(function(value){ return { value:value, depth:0 }; });
-    var seen = new Set();
-    while (queue.length) {
-      var item = queue.shift(), obj = item.value;
-      if (!obj || typeof obj !== 'object' || seen.has(obj) || item.depth > 3) continue;
-      seen.add(obj);
-      for (var i = 0; i < keys.length; i++) {
-        var n = obj[keys[i]];
-        if (typeof n === 'number' && Number.isFinite(n) && n >= 0) return n;
-        if (typeof n === 'string' && /^\d+$/.test(n.trim())) return Number(n);
-      }
-      ['stats','metadata','meta','data','character','card','counts'].forEach(function(key){
-        if (obj[key] && typeof obj[key] === 'object') queue.push({value:obj[key], depth:item.depth+1});
-      });
+    // Botbooru's documented post metadata field is token_count.
+    // Avoid generic/nested "tokens" keys: they can refer to unrelated values.
+    for (var i = 0; i < (objects || []).length; i++) {
+      var obj = objects[i];
+      if (!obj || typeof obj !== 'object') continue;
+      var count = obj.token_count;
+      if (typeof count === 'number' && Number.isFinite(count) && count >= 0) return count;
+      if (typeof count === 'string' && /^\\d+$/.test(count.trim())) return Number(count);
     }
     return null;
   }
@@ -136,7 +131,8 @@ import { processDroppedFiles } from '../../../../script.js';
     var isNsfl = hasTag({tags:tags}, 'nsfl');
     var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
-    var officialTokens = findOfficialTokenCount([full, p, card, full.stats, full.metadata]);
+    // Prefer the search result: it was requested with lorebook tokens included.
+    var officialTokens = findOfficialTokenCount([p, full]);
     var totalTokens = fields.reduce(function(sum, field){ return sum + estimateTokens(field.value); }, 0);
     var fieldsHtml = fields.map(function(field) {
       var count = estimateTokens(field.value);
