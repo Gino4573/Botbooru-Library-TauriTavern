@@ -132,7 +132,7 @@ import { processDroppedFiles } from '../../../../script.js';
           else if (candidates.length > 1) throw new Error('Several users share that name. Search by profile ID instead.');
         }
         if (!match) throw new Error('Uploader not found yet. Browse some cards in Name mode first, then pick the suggested name.');
-        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'favorites' ? 'favorites' : state.sort === 'downloads' ? 'downloads' : 'latest' });
+        var userQuery = new URLSearchParams({ upload_limit: '30', upload_offset: String(state.offset), upload_sort: state.sort === 'favorites' ? 'favorites' : state.sort === 'views' ? 'views' : state.sort === 'downloads' ? 'downloads' : 'latest' });
         var userData = await api('/api/users/' + encodeURIComponent(match[1]) + '?' + userQuery.toString());
         rows = Array.isArray(userData.uploads) ? userData.uploads : [];
         if (state.sort === 'random') rows = rows.slice().sort(function(){ return Math.random() - 0.5; });
@@ -366,8 +366,8 @@ import { processDroppedFiles } from '../../../../script.js';
     function syncSortControls(){
       var uploaderMode = state.searchMode === 'uploader';
       var sortEl = document.getElementById('bbl-sort');
-      Array.from(sortEl.options).forEach(function(opt){ opt.disabled = uploaderMode && !['latest','favorites','downloads'].includes(opt.value); });
-      if (uploaderMode && !['latest','favorites','downloads'].includes(state.sort)) { state.sort='latest'; sortEl.value='latest'; }
+      Array.from(sortEl.options).forEach(function(opt){ opt.disabled = uploaderMode && !['latest','favorites','views','downloads'].includes(opt.value); });
+      if (uploaderMode && !['latest','favorites','views','downloads'].includes(state.sort)) { state.sort='latest'; sortEl.value='latest'; }
       document.getElementById('bbl-time-window').disabled = uploaderMode || !['favorites','views','downloads'].includes(state.sort);
     }
     syncSortControls();
