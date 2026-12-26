@@ -39,18 +39,17 @@
 #bbl-overlay .bb-card-image{display:block;position:relative;aspect-ratio:3/4;background:var(--raise)}
 #bbl-overlay .bb-card-image img{width:100%;height:100%;object-fit:cover;object-position:top}
 #bbl-overlay .bb-card strong{display:block;padding:0 10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:8px}
-#bbl-overlay .bb-card-tags{display:flex;flex-wrap:wrap;gap:4px;padding:7px 8px 0}
-#bbl-overlay .bb-tag{display:inline-block;max-width:100%;padding:2px 6px;border:1px solid transparent;border-radius:6px;color:#ffffffef;font-size:.68rem;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bbl-overlay .bb-tag-writer{border-color:#fb923c59;background:#f9731633}
-#bbl-overlay .bb-tag-artist{border-color:#f8717159;background:#ef444433}
-#bbl-overlay .bb-tag-characters{border-color:#4ade8059;background:#22c55e33;font-weight:700}
-#bbl-overlay .bb-tag-copyright{border-color:#f472b659;background:#ec489933}
-#bbl-overlay .bb-tag-scenarios{border-color:#34d39959;background:#10b98133}
-#bbl-overlay .bb-tag-general,#bbl-overlay .bb-tag-settings,#bbl-overlay .bb-tag-activities{border-color:#60a5fa59;background:#3b82f633}
-#bbl-overlay .bb-tag-meta{border-color:#c084fc59;background:#a855f733}
-#bbl-overlay .bb-tag-nsfl{border-color:#a8a29e59;background:#78716c33}
-#bbl-overlay .bb-tag-languages{border-color:#2dd4bf59;background:#14b8a633}
-#bbl-overlay .bb-tag-fallback{border-color:#60a5fa59;background:#3b82f633}
+#bbl-overlay .bb-card-tags{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:7px 8px 0;max-height:92px;overflow:hidden}
+#bbl-overlay .bb-tag{display:inline-block;flex:0 1 auto;max-width:100%;padding:2px 6px;border:1px solid transparent;border-radius:5px;color:rgba(255,255,255,.95);font-size:10px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bbl-overlay .bb-tag-writer{border-color:rgba(251,146,60,.35);background:rgba(249,115,22,.20)}
+#bbl-overlay .bb-tag-artist{border-color:rgba(248,113,113,.35);background:rgba(239,68,68,.20)}
+#bbl-overlay .bb-tag-characters{border-color:rgba(74,222,128,.35);background:rgba(34,197,94,.20);font-weight:700}
+#bbl-overlay .bb-tag-copyright{border-color:rgba(244,114,182,.35);background:rgba(236,72,153,.20)}
+#bbl-overlay .bb-tag-scenario,#bbl-overlay .bb-tag-scenarios{border-color:rgba(52,211,153,.35);background:rgba(16,185,129,.20)}
+#bbl-overlay .bb-tag-general,#bbl-overlay .bb-tag-settings,#bbl-overlay .bb-tag-activities,#bbl-overlay .bb-tag-fallback,#bbl-overlay .bb-tag-_fallback{border-color:rgba(96,165,250,.35);background:rgba(59,130,246,.20)}
+#bbl-overlay .bb-tag-meta{border-color:rgba(192,132,252,.35);background:rgba(168,85,247,.20)}
+#bbl-overlay .bb-tag-nsfl{border-color:rgba(168,162,158,.35);background:rgba(120,113,108,.20)}
+#bbl-overlay .bb-tag-language,#bbl-overlay .bb-tag-languages{border-color:rgba(45,212,191,.35);background:rgba(20,184,166,.20)}
 #bbl-overlay .bb-card>.bb-btn{margin:0 8px;min-height:40px}
 #bbl-overlay .bb-empty{grid-column:1/-1;text-align:center;color:var(--muted)}
 #bbl-overlay .bb-scroll-sentinel{padding:16px;text-align:center;color:var(--muted);font-size:.8rem}
