@@ -18,9 +18,23 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function status(s, bad) { var el = document.getElementById('bbl-status'); if (el) { el.textContent = s; el.style.color = bad ? '#ff9999' : ''; } }
   function preview(p) { return p.filename ? BASE + '/images/preview/480/' + encodeURIComponent(p.filename) : ''; }
+  function hasTag(post, tagName) {
+    return (post.tags || []).some(function (tag) {
+      var name = typeof tag === 'string' ? tag : (tag && tag.name);
+      return String(name || '').toLowerCase() === tagName;
+    });
+  }
   function render() {
     var grid = document.getElementById('bbl-grid'); if (!grid) return;
-    grid.innerHTML = state.posts.map(function (p) { var id = esc(p.id), name = esc(p.character_name || p.name || ('Character ' + id)), img = preview(p); return '<article class="bb-card"><img loading="lazy" src="' + esc(img) + '" alt=""><strong>' + name + '</strong><small>' + esc((p.tags || []).map(function(t){return typeof t === 'string' ? t : t.name;}).slice(0,4).join(' · ')) + '</small><button class="bb-btn" data-preview="' + id + '">Preview</button><button class="bb-btn bb-primary" data-import="' + id + '">Import</button></article>'; }).join('') || '<p>No characters found.</p>';
+    grid.innerHTML = state.posts.map(function (p) {
+      var id = esc(p.id), name = esc(p.character_name || p.name || ('Character ' + id)), img = preview(p);
+      var isNsfl = hasTag(p, 'nsfl');
+      var isNsfw = !isNsfl && hasTag(p, 'nsfw');
+      var ratingBadge = isNsfl
+        ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>'
+        : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
+      return '<article class="bb-card"><div class="bb-card-image">' + ratingBadge + '<img loading="lazy" src="' + esc(img) + '" alt=""></div><strong>' + name + '</strong><small>' + esc((p.tags || []).map(function(t){return typeof t === 'string' ? t : t.name;}).slice(0,4).join(' · ')) + '</small><button class="bb-btn" data-preview="' + id + '">Preview</button><button class="bb-btn bb-primary" data-import="' + id + '">Import</button></article>';
+    }).join('') || '<p>No characters found.</p>';
   }
   var scrollObserver = null;
   async function search(reset) {
