@@ -74,8 +74,11 @@ import { processDroppedFiles } from '../../../../script.js';
   function preview(p) { return p.filename ? BASE + '/images/preview/480/' + encodeURIComponent(p.filename) : ''; }
   function hasTag(post, tagName) {
     return (post.tags || []).some(function (tag) {
-      var name = typeof tag === 'string' ? tag : (tag && tag.name);
-      return String(name || '').toLowerCase() === tagName;
+      if (typeof tag === 'string') return tag.toLowerCase() === tagName;
+      if (!tag) return false;
+      var name = String(tag.name || '').toLowerCase();
+      var category = String(tag.category || tag.category_name || tag.type || '').toLowerCase();
+      return name === tagName || category === tagName || (category === 'nsfl' && tagName === 'nsfl');
     });
   }
   function displayName(p) {
@@ -89,10 +92,23 @@ import { processDroppedFiles } from '../../../../script.js';
       if (typeof t === 'string') return t.toLowerCase();
       if (!t) return '';
       var name = String(t.name || '').toLowerCase();
-      var category = String(t.category || t.type || '').toLowerCase();
-      if (!name) return '';
-      return category && name.indexOf(category + ':') !== 0 ? category + ':' + name : name;
+      var category = String(t.category || t.category_name || t.type || '').toLowerCase();
+      if (!name) return category === 'nsfl' ? 'nsfl' : '';
+      if (!category || name.indexOf(category + ':') === 0) return name;
+      return category + ':' + name;
     }).filter(Boolean);
+  }
+  var TAG_CATEGORY_ALIASES = {
+    scenario: 'scenarios', scenarios: 'scenarios',
+    language: 'languages', languages: 'languages'
+  };
+  function normalizeTagQuery(tag) {
+    var value = String(tag || '').toLowerCase();
+    var splitAt = value.indexOf(':');
+    if (splitAt < 0) return value;
+    var category = value.slice(0, splitAt);
+    var normalizedCategory = TAG_CATEGORY_ALIASES[category] || category;
+    return normalizedCategory + value.slice(splitAt);
   }
   function metricValue(post, keys) {
     var sources = [post, post && post.stats, post && post.statistics, post && post.metrics];
@@ -411,7 +427,7 @@ import { processDroppedFiles } from '../../../../script.js';
       syncSeg();
       syncSortControls();
       persist();
-      queryInput.placeholder=state.searchMode==='uploader'?'Username, profile URL or uploader ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
+      queryInput.placeholder=state.searchMode==='uploader'?'Username, profile URL or uploader ID':state.searchMode==='tags'?'e.g. writer:name scenarios:... settings:... activities:... meta:... nsfl:... languages:...':'Search characters and text';
       renderUploaderSuggestions();
       // Search immediately when the new mode has enough information.
       // Keep the current gallery visible when Tags or Uploader is still empty.
