@@ -81,3 +81,48 @@
   align-items:center;
   gap:9px;
 }
+
+
+/* Robust, theme-independent settings checkboxes. */
+.bb-settings-dialog input[type="checkbox"],
+.bb-settings-dialog label input[type="checkbox"]{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  display:inline-grid!important;
+  place-content:center!important;
+  box-sizing:border-box!important;
+  position:relative!important;
+  flex:0 0 20px!important;
+  width:20px!important;
+  min-width:20px!important;
+  max-width:20px!important;
+  height:20px!important;
+  min-height:20px!important;
+  margin:0!important;
+  padding:0!important;
+  border:2px solid #aeb9d0!important;
+  border-radius:5px!important;
+  background:#171d2a!important;
+  opacity:1!important;
+  visibility:visible!important;
+  cursor:pointer!important;
+}
+.bb-settings-dialog input[type="checkbox"]:checked,
+.bb-settings-dialog label input[type="checkbox"]:checked{
+  border-color:#8798ff!important;
+  background:#6679df!important;
+}
+.bb-settings-dialog input[type="checkbox"]:checked::after,
+.bb-settings-dialog label input[type="checkbox"]:checked::after{
+  content:""!important;
+  display:block!important;
+  width:9px!important;
+  height:5px!important;
+  border-left:2px solid #fff!important;
+  border-bottom:2px solid #fff!important;
+  transform:rotate(-45deg) translate(1px,-1px)!important;
+}
+.bb-settings-dialog input[type="checkbox"]:focus-visible{
+  outline:2px solid #aab7ff!important;
+  outline-offset:3px!important;
+}
