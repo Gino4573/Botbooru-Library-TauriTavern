@@ -32,3 +32,8 @@
 .bb-detail-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;max-height:360px;overflow:auto}
 .bb-token-total{font-weight:700;margin:12px 0 4px}
 @media(max-width:650px){.bb-detail-fields{grid-template-columns:1fr}.bb-detail-text{max-height:300px}}
+
+
+.bb-preview-title{min-width:0}
+.bb-creator-byline{font-size:.78rem;color:#aab3c7;margin-top:3px;overflow-wrap:anywhere}
+.bb-creator-byline strong{color:#dce3f3;font-weight:600}
