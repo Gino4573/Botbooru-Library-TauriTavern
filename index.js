@@ -386,7 +386,8 @@ import { processDroppedFiles } from '../../../../script.js';
           function distance(a, b) { var x=a.x-b.x, y=a.y-b.y; return Math.sqrt(x*x+y*y); }
           function midpoint(a, b) { return {x:(a.x+b.x)/2,y:(a.y+b.y)/2}; }
           function paintZoom() { zoomImg.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')'; }
-          function resetZoom() { scale=1; panX=0; panY=0; paintZoom(); }\n          zoom._resetZoom = resetZoom;
+          function resetZoom() { scale=1; panX=0; panY=0; paintZoom(); }
+          zoom._resetZoom = resetZoom;
           zoom.addEventListener('pointerdown', function(ev) {
             if (ev.target.classList.contains('bb-image-zoom-close')) return;
             zoom.setPointerCapture(ev.pointerId);
