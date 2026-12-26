@@ -6,6 +6,8 @@ import { processDroppedFiles } from '../../../../script.js';
   var KEY = 'botbooru-library-v1';
   var state = { token: '', user: null, posts: [], query: '', sort: 'latest', nsfw: false, nsfl: false, nameMode: 'listing', gridSize: 'normal', showTags: true, confirmImport: false, searchMode: 'normal', uploader: '', uploaderName: '', blacklist: [], offset: 0, loading: false, hasMore: true };
   var importingIds = new Set();
+  var uploaderCache = new Map();
+  var uploaderLookupBusy = false;
   try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; state.nameMode = saved.nameMode === 'card' ? 'card' : 'listing'; state.gridSize = saved.gridSize === 'compact' || saved.gridSize === 'large' ? saved.gridSize : 'normal'; state.showTags = saved.showTags !== false; state.confirmImport = saved.confirmImport === true; state.sort = saved.sort || 'latest'; state.searchMode = ['normal','uploader','tags'].includes(saved.searchMode) ? saved.searchMode : 'normal'; state.uploader = saved.uploader || ''; state.blacklist = Array.isArray(saved.blacklist) ? saved.blacklist.filter(function(x){return typeof x === 'string';}) : []; } catch (_) {}
   function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl, nameMode: state.nameMode, gridSize: state.gridSize, showTags: state.showTags, confirmImport: state.confirmImport, sort: state.sort, searchMode: state.searchMode, uploader: state.uploader, blacklist: state.blacklist })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
@@ -15,6 +17,28 @@ import { processDroppedFiles } from '../../../../script.js';
     var response = await fetch('/proxy/' + encodeURIComponent(BASE + path), { method: options.method || 'GET', headers: headers, body: options.body });
     var raw = await response.text(), data = {}; try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { detail: raw }; }
     if (!response.ok) throw new Error(data.detail || data.message || ('HTTP ' + response.status)); return data;
+  }
+  async function getUploader(id) {
+    id = String(id || '').trim();
+    if (!/^\\d+$/.test(id)) return null;
+    if (uploaderCache.has(id)) return uploaderCache.get(id);
+    var promise = api('/api/users/' + encodeURIComponent(id)).then(function(user) {
+      var result = user && user.id != null ? { id: String(user.id), username: user.username || user.name || ('#' + id) } : null;
+      uploaderCache.set(id, result);
+      return result;
+    }).catch(function(){ uploaderCache.set(id, null); return null; });
+    uploaderCache.set(id, promise);
+    return promise;
+  }
+  async function discoverUploaderNames() {
+    if (uploaderLookupBusy || state.searchMode !== 'uploader') return;
+    uploaderLookupBusy = true;
+    try {
+      var ids = Array.from(new Set(state.posts.map(function(p){ return p.uploader_id || p.uploaderId || ''; }).filter(Boolean).map(String))).slice(0, 30);
+      await Promise.all(ids.map(getUploader));
+      var list = document.getElementById('bbl-uploader-options');
+      if (list) list.innerHTML = Array.from(uploaderCache.values()).filter(function(u){return u && typeof u.then !== 'function';}).map(function(u){return '<option value="' + esc(u.username) + '"></option>';}).join('');
+    } finally { uploaderLookupBusy = false; }
   }
   function status(s, bad) { var el = document.getElementById('bbl-status'); if (el) { el.textContent = s; el.style.color = bad ? '#ff9999' : ''; } }
   function preview(p) { return p.filename ? BASE + '/images/preview/480/' + encodeURIComponent(p.filename) : ''; }
@@ -171,11 +195,11 @@ import { processDroppedFiles } from '../../../../script.js';
     var card = full.data || full.character || full.card || full;
     var name = full.character_name || full.name || p.character_name || p.name || ('Character ' + p.id);
     // Prefer the card uploader; creator metadata is often missing on Botbooru.
-    var uploaderData = full.uploader || card.uploader || p.uploader || full.uploaded_by || card.uploaded_by || p.uploaded_by || full.user || card.user || p.user || null;
+    var uploaderData = full.uploader || card.uploader || p.uploader || full.uploaded_by || card.uploaded_by || p.uploaded_by || full.user || card.user || p.user || null;\n    var uploaderId = full.uploader_id || card.uploader_id || p.uploader_id || (uploaderData && typeof uploaderData === 'object' ? uploaderData.id : null);
     var uploader = '';
     if (typeof uploaderData === 'string') uploader = uploaderData;
     else if (uploaderData && typeof uploaderData === 'object') uploader = uploaderData.username || uploaderData.name || uploaderData.display_name || uploaderData.handle || '';
-    uploader = uploader || detailValue(full, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username', 'username']) || detailValue(card, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']) || detailValue(p, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']);
+    uploader = uploader || detailValue(full, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username', 'username']) || detailValue(card, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']) || detailValue(p, ['uploader_name', 'uploader_username', 'uploaded_by_name', 'uploaded_by_username']);\n    if (!uploader && uploaderId) { var uploaderProfile = await getUploader(uploaderId); uploader = uploaderProfile && uploaderProfile.username || ('User #' + uploaderId); }
     var fields = [
       { label: 'Creator’s notes', value: detailValue(card, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(full, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) || detailValue(p, ['creator_notes', 'creatorNotes', 'creator_note', 'creator_comment']) },
       { label: 'Description', value: detailValue(card, ['description', 'description_text']) || detailValue(p, ['description', 'description_excerpt', 'tagline']) },
@@ -196,7 +220,7 @@ import { processDroppedFiles } from '../../../../script.js';
         (field.value ? '<div class="bb-detail-text">' + renderDetailText(field.value) + '</div>' : '<p class="bb-preview-muted">Not provided in the available card data.</p>') + '</section>';
     }).join('');
     modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
-      '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (uploader ? '<div class="bb-creator-byline">Uploaded by <strong>' + esc(uploader) + '</strong></div>' : '<div class="bb-creator-byline bb-preview-muted">Uploader not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
+      '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (uploader ? '<div class="bb-creator-byline">Uploaded by ' + (uploaderId ? '<button type="button" class="bb-uploader-link" data-uploader-id="' + esc(uploaderId) + '">' + esc(uploader) + '</button>' : '<strong>' + esc(uploader) + '</strong>') + '</div>' : '<div class="bb-creator-byline bb-preview-muted">Uploader not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
       '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p>' +
@@ -204,7 +228,7 @@ import { processDroppedFiles } from '../../../../script.js';
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></section>';
     modal.querySelector('[data-preview-close]').onclick = function(){ modal.classList.remove('bb-open'); };
     modal.onclick = function(e){ if (e.target === modal) modal.classList.remove('bb-open'); };
-    modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };
+    modal.querySelector('[data-preview-import]').onclick = function(e){ importPost(p, e.currentTarget); };\n    var uploaderLink = modal.querySelector('[data-uploader-id]');\n    if (uploaderLink) uploaderLink.onclick = function(){ state.searchMode='uploader'; state.uploader=uploaderLink.getAttribute('data-uploader-id'); state.query=state.uploader; state.posts=[]; state.offset=0; state.hasMore=true; document.getElementById('bbl-search-mode').value='uploader'; document.getElementById('bbl-query').value=state.query; document.getElementById('bbl-query').placeholder='Username, profile URL or uploader ID'; modal.classList.remove('bb-open'); persist(); search(true); };
   }
   function open() { document.getElementById('bbl-overlay').classList.remove('bb-hidden'); if (!state.posts.length) search(true); }
   function loginDialog() { document.getElementById('bbl-login').classList.remove('bb-hidden'); }
@@ -282,7 +306,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var launchLogo = document.createElement('img'); launchLogo.src = BASE + '/favicon.ico'; launchLogo.alt = 'Botbooru'; launchLogo.draggable = false; b.appendChild(launchLogo);
     b.addEventListener('click', open);
     var root = document.createElement('div'); root.id = 'bbl-overlay'; root.className = 'bb-overlay bb-hidden';
-    root.innerHTML = '<section class="bb-panel"><header class="bb-head"><h2>Botbooru Library</h2><div class="bb-head-actions"><button class="bb-btn" id="bbl-settings-open">⚙ Settings</button><button class="bb-btn" id="bbl-account">Account / Login</button><button class="bb-btn" id="bbl-close">Close</button></div></header><div class="bb-tools"><select id="bbl-search-mode"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><input id="bbl-query" placeholder="Search characters and tags"><select id="bbl-sort"><option value="latest">Latest</option><option value="hot_day">Hot today</option><option value="hot_week">Hot this week</option><option value="hot_month">Hot this month</option><option value="random">Random</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option></select><button class="bb-btn bb-primary" id="bbl-search">Search</button></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><button class="bb-btn bb-x" id="bbl-settings-close">×</button><h3>Botbooru Library settings</h3><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="hot_day">Hot today</option><option value="hot_week">Hot this week</option><option value="hot_month">Hot this month</option><option value="random">Random</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><button class="bb-btn bb-x" id="bbl-login-close">×</button><h3>Botbooru account</h3><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
+    root.innerHTML = '<section class="bb-panel"><header class="bb-head"><h2>Botbooru Library</h2><div class="bb-head-actions"><button class="bb-btn" id="bbl-settings-open">⚙ Settings</button><button class="bb-btn" id="bbl-account">Account / Login</button><button class="bb-btn" id="bbl-close">Close</button></div></header><div class="bb-tools"><select id="bbl-search-mode"><option value="normal">Name / text</option><option value="uploader">Uploader</option><option value="tags">Tags</option></select><input id="bbl-query" list="bbl-uploader-options" placeholder="Search characters and tags"><datalist id="bbl-uploader-options"></datalist><select id="bbl-sort"><option value="latest">Latest</option><option value="hot_day">Hot today</option><option value="hot_week">Hot this week</option><option value="hot_month">Hot this month</option><option value="random">Random</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option></select><button class="bb-btn bb-primary" id="bbl-search">Search</button></div><div class="bb-status" id="bbl-status"></div><div class="bb-grid" id="bbl-grid"></div><div class="bb-scroll-sentinel" id="bbl-sentinel">Scroll to load more…</div></section><div class="bb-modal bb-hidden" id="bbl-settings"><div class="bb-dialog bb-settings-dialog"><button class="bb-btn bb-x" id="bbl-settings-close">×</button><h3>Botbooru Library settings</h3><h4>Content filters</h4><label><input type="checkbox" id="bbl-nsfw"> Show NSFW cards</label><label><input type="checkbox" id="bbl-nsfl"> Show NSFL cards (Botbooru account setting)</label><h4>Cards</h4><label>Displayed name<select id="bbl-name-mode"><option value="listing">Listing name (Botbooru)</option><option value="card">Character card name</option></select></label><label>Grid size<select id="bbl-grid-size"><option value="compact">Compact</option><option value="normal">Normal</option><option value="large">Large</option></select></label><label><input type="checkbox" id="bbl-show-tags"> Show tags under cards</label><h4>Search and import</h4><label>Default sorting<select id="bbl-default-sort"><option value="latest">Latest</option><option value="hot_day">Hot today</option><option value="hot_week">Hot this week</option><option value="hot_month">Hot this month</option><option value="random">Random</option><option value="views">Most viewed</option><option value="downloads">Most downloaded</option></select></label><label><input type="checkbox" id="bbl-confirm-import"> Ask before importing a card</label><h4>Blacklist</h4><p class="bb-preview-muted">One tag per line. Cards containing any listed tag are hidden.</p><textarea id="bbl-blacklist" rows="5" placeholder="tag_one&#10;tag_two"></textarea><p class="bb-preview-muted">Blacklist saved automatically on this device.</p><p class="bb-preview-muted">Settings are saved automatically on this device.</p></div></div><div class="bb-modal bb-hidden" id="bbl-login"><div class="bb-dialog"><button class="bb-btn bb-x" id="bbl-login-close">×</button><h3>Botbooru account</h3><label>Username<input id="bbl-user" autocomplete="username"></label><label>Password<input id="bbl-pass" type="password" autocomplete="current-password"></label><button class="bb-btn bb-primary" id="bbl-signin">Sign in</button><button class="bb-btn" id="bbl-logout">Log out</button><p id="bbl-login-status"></p></div></div>';
     document.body.appendChild(root);
     document.getElementById('bbl-close').onclick = function(){root.classList.add('bb-hidden');};
     var settings = document.getElementById('bbl-settings');
@@ -293,7 +317,7 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-signin').onclick = login; document.getElementById('bbl-logout').onclick = function(){state.token='';state.user=null;persist();document.getElementById('bbl-login-status').textContent='Logged out';};
     document.getElementById('bbl-sort').value = state.sort;
     document.getElementById('bbl-search-mode').value = state.searchMode;
-    document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Paste uploader profile URL or numeric ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
+    document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Username, profile URL or uploader ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
     document.getElementById('bbl-search-mode').onchange = function(){
       state.searchMode=this.value;
       state.query='';
@@ -305,12 +329,12 @@ import { processDroppedFiles } from '../../../../script.js';
       document.getElementById('bbl-query').value='';
       persist();
       render();
-      document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Paste uploader profile URL or numeric ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
+      document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Username, profile URL or uploader ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
       if(state.searchMode==='tags') status('Inserisci almeno un tag per avviare la ricerca.');
     };
     document.getElementById('bbl-blacklist').value = state.blacklist.join('\n');
     document.getElementById('bbl-blacklist').onchange = function(){state.blacklist=this.value.split(/[\n,]+/).map(function(x){return x.trim().toLowerCase().replace(/^#/, '');}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i;});this.value=state.blacklist.join('\n');persist();render();};
-    document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
+    document.getElementById('bbl-query').addEventListener('focus', discoverUploaderNames);\n    document.getElementById('bbl-query').addEventListener('input', function(){ if(state.searchMode==='uploader') discoverUploaderNames(); });\n    document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
     document.getElementById('bbl-nsfw').checked = state.nsfw;
     document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);};
     document.getElementById('bbl-nsfl').checked = state.nsfl;
