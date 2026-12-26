@@ -39,11 +39,22 @@ import { processDroppedFiles } from '../../../../script.js';
       return;
     }
     var query = String((document.getElementById('bbl-query') || {}).value || '').trim().toLowerCase();
+    if (query.length < 2) {
+      box.classList.add('bb-hidden');
+      box.innerHTML = '';
+      return;
+    }
     var users = Array.from(uploaderCache.values()).filter(function(u) {
-      return u && typeof u.then !== 'function' && (!query || u.username.toLowerCase().indexOf(query) !== -1 || u.id === query);
-    }).slice(0, 12);
+      return u && typeof u.then !== 'function' && u.username && (u.username.toLowerCase().indexOf(query) === 0 || u.username.toLowerCase().indexOf(query) !== -1 || u.id === query);
+    });
+    users.sort(function(a, b) {
+      var aStarts = a.username.toLowerCase().indexOf(query) === 0 ? 0 : 1;
+      var bStarts = b.username.toLowerCase().indexOf(query) === 0 ? 0 : 1;
+      return aStarts - bStarts || a.username.localeCompare(b.username);
+    });
+    users = users.slice(0, 3);
     box.innerHTML = users.map(function(u) {
-      return '<button type="button" class="bb-uploader-chip" data-uploader-choice="' + esc(u.id) + '">' + esc(u.username) + '</button>';
+      return '<button type="button" class="bb-uploader-chip" data-uploader-choice="' + esc(u.id) + '">Completa con ' + esc(u.username) + '</button>';
     }).join('');
     box.classList.toggle('bb-hidden', users.length === 0);
   }
