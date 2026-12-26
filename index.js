@@ -86,7 +86,7 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   function normalizedTags(post) { return (post.tags || []).map(function(t){ return String(typeof t === 'string' ? t : (t && t.name) || '').toLowerCase(); }).filter(Boolean); }
   function passesBlacklist(post) { var tags = normalizedTags(post); return !state.blacklist.some(function(blocked){ return tags.indexOf(String(blocked).toLowerCase()) !== -1; }); }
-  function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean); var tags = normalizedTags(post); return wanted.length > 0 && wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
+  function passesTagQuery(post) { if (state.searchMode !== 'tags') return true; var wanted = String(state.query || '').trim().toLowerCase().split(/\s+/).filter(Boolean); if (!wanted.length) return true; var tags = normalizedTags(post); return wanted.every(function(tag){ return tags.indexOf(tag) !== -1; }); }
   function render() {
     var grid = document.getElementById('bbl-grid'); if (!grid) return;
     grid.className = 'bb-grid bb-grid-' + state.gridSize;
