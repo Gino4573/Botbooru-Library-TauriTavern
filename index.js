@@ -20,7 +20,7 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   async function getUploader(id) {
     id = String(id || '').trim();
-    if (!/^\\d+$/.test(id)) return null;
+    if (!/^\d+$/.test(id)) return null;
     if (uploaderCache.has(id)) return uploaderCache.get(id);
     var promise = api('/api/users/' + encodeURIComponent(id)).then(function(user) {
       var result = user && user.id != null ? { id: String(user.id), username: user.username || user.name || ('#' + id) } : null;
