@@ -22,3 +22,13 @@
 .bb-preview-tags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .bb-preview-tags span{padding:4px 8px;border-radius:7px;background:#30394d;color:#e5e9f4;font-size:.82rem}
 @media(max-width:650px){.bb-preview-modal{padding:0}.bb-preview-dialog{width:100%;height:100%;max-height:100dvh;border-radius:0;padding:12px}.bb-preview-content{grid-template-columns:1fr;gap:10px}.bb-preview-art img{max-height:48dvh}}
+
+
+.bb-detail-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.bb-detail-field{min-width:0;background:#242a39;border:1px solid #394258;border-radius:10px;padding:12px}
+.bb-detail-field header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.bb-detail-field header strong{font-size:.95rem}
+.bb-token-count{font-size:.78rem;color:#aeb9d0;white-space:nowrap}
+.bb-detail-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;max-height:360px;overflow:auto}
+.bb-token-total{font-weight:700;margin:12px 0 4px}
+@media(max-width:650px){.bb-detail-fields{grid-template-columns:1fr}.bb-detail-text{max-height:300px}}
