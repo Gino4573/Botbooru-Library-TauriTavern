@@ -132,8 +132,8 @@ import { processDroppedFiles } from '../../../../script.js';
     var isNsfw = !isNsfl && hasTag({tags:tags}, 'nsfw');
     var rating = isNsfl ? '<span class="bb-rating-badge bb-nsfl-badge">NSFL</span>' : isNsfw ? '<span class="bb-rating-badge">NSFW</span>' : '';
     // Prefer the search result: it was requested with lorebook tokens included.
-    var officialTokens = findOfficialTokenCount([p, full]);
-    var totalTokens = fields.reduce(function(sum, field){ return sum + estimateTokens(field.value); }, 0);
+    // Botbooru's post-level token_count is an aggregate, not a per-field count.
+    // Do not display it as if it were the Description or field token count.
     var fieldsHtml = fields.map(function(field) {
       var count = estimateTokens(field.value);
       return '<section class="bb-detail-field"><header><strong>' + esc(field.label) + '</strong><span class="bb-token-count">' + count.toLocaleString() + ' tokens · ' + String(field.value || '').length.toLocaleString() + ' chars</span></header>' +
@@ -143,10 +143,6 @@ import { processDroppedFiles } from '../../../../script.js';
       '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (creator ? '<div class="bb-creator-byline">Created by <strong>' + esc(creator) + '</strong></div>' : '<div class="bb-creator-byline bb-preview-muted">Creator not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
       '<div class="bb-preview-content"><div class="bb-preview-art">' + rating + '<img src="' + esc(preview(p)) + '" alt="' + esc(name) + '"></div>' +
       '<div class="bb-preview-info"><div class="bb-preview-tags">' + (tags.length ? tags.map(function(t){return '<span>' + esc(t) + '</span>';}).join('') : '<span>No tags</span>') + '</div>' +
-      (officialTokens !== null
-        ? '<p class="bb-token-total">Botbooru token count: ' + officialTokens.toLocaleString() + '</p>'
-        : '<p class="bb-token-total">Estimated total: about ' + totalTokens.toLocaleString() + ' tokens across these fields</p>') +
-      '<p class="bb-preview-muted">' + (officialTokens !== null ? 'Official count supplied by Botbooru. Per-field counts below are local estimates.' : 'Botbooru did not expose an official token count in the available post metadata. Per-field counts are local estimates and may not include example messages or lorebook entries.') + '</p>' +
       '<p class="bb-preview-muted">Botbooru ID: ' + esc(p.id) + '</p>' +
       '<button class="bb-btn bb-primary" data-preview-import="' + esc(p.id) + '">Import character</button></div></div>' +
       '<div class="bb-detail-fields">' + fieldsHtml + '</div></section>';
