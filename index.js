@@ -53,10 +53,11 @@ import { processDroppedFiles } from '../../../../script.js';
     // An empty tag query must never reach the API: an empty search can return
     // an endless stream of generic results while the scroll sentinel stays visible.
     if (state.searchMode === 'tags' && !String(state.query || '').trim()) {
+      // Keep pagination disabled until the user supplies a real tag query.
+      state.hasMore = false;
       if (reset) {
         state.offset = 0;
         state.posts = [];
-        state.hasMore = false;
         state.total = 0;
         render();
       }
@@ -293,7 +294,20 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-sort').value = state.sort;
     document.getElementById('bbl-search-mode').value = state.searchMode;
     document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Paste uploader profile URL or numeric ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : 'Search characters and text';
-    document.getElementById('bbl-search-mode').onchange = function(){state.searchMode=this.value;document.getElementById('bbl-query').value='';persist();document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Paste uploader profile URL or numeric ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';};
+    document.getElementById('bbl-search-mode').onchange = function(){
+      state.searchMode=this.value;
+      state.query='';
+      state.uploader='';
+      state.posts=[];
+      state.offset=0;
+      state.hasMore=false;
+      state.total=0;
+      document.getElementById('bbl-query').value='';
+      persist();
+      render();
+      document.getElementById('bbl-query').placeholder=state.searchMode==='uploader'?'Paste uploader profile URL or numeric ID':state.searchMode==='tags'?'Enter tags separated by spaces':'Search characters and text';
+      if(state.searchMode==='tags') status('Inserisci almeno un tag per avviare la ricerca.');
+    };
     document.getElementById('bbl-blacklist').value = state.blacklist.join('\n');
     document.getElementById('bbl-blacklist').onchange = function(){state.blacklist=this.value.split(/[\n,]+/).map(function(x){return x.trim().toLowerCase().replace(/^#/, '');}).filter(Boolean).filter(function(x,i,a){return a.indexOf(x)===i;});this.value=state.blacklist.join('\n');persist();render();};
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value.trim();state.uploader=state.searchMode==='uploader'?state.query:'';state.sort=document.getElementById('bbl-sort').value;persist();search(true);};
