@@ -198,6 +198,7 @@ import { processDroppedFiles } from '../../../../script.js';
   }
   var scrollObserver = null;
   var lastAutoLoadScrollTop = -1;
+  var dateScanPages = 0;
   async function search(reset) {
     if (state.loading || (!reset && !state.hasMore)) return;
     // An empty tag query must never reach the API: an empty search can return
@@ -215,7 +216,7 @@ import { processDroppedFiles } from '../../../../script.js';
       status('Enter at least one tag to search.', true);
       return;
     }
-    if (reset) { state.offset = 0; state.posts = []; state.hasMore = true; state.total = 0; lastAutoLoadScrollTop = -1; render(); }
+    if (reset) { state.offset = 0; state.posts = []; state.hasMore = true; state.total = 0; lastAutoLoadScrollTop = -1; dateScanPages = 0; render(); }
     state.loading = true; var requestFailed = false; status('Loading Botbooru…');
     try {
       var rows = [];
@@ -255,16 +256,26 @@ import { processDroppedFiles } from '../../../../script.js';
       render();
       discoverUploaderNames();
       var visibleCount = state.posts.filter(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);}).length;
-      status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? ' · scroll for more' : ' · end of results'));
+      status(visibleCount + ' characters' + (state.searchMode === 'uploader' ? ' · Uploaded by ' + state.uploaderName : '') + (state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? ' · searching older uploads…' : ' · scroll for more') : ' · end of results'));
       var resultSentinel = document.getElementById('bbl-sentinel');
-      if (resultSentinel) resultSentinel.textContent = state.hasMore ? 'Scroll to load more…' : 'End of results';
+      if (resultSentinel) resultSentinel.textContent = state.hasMore ? (state.timeWindow === 'specific' && visibleCount === 0 ? 'Searching older uploads…' : 'Scroll to load more…') : 'End of results';
     } catch (e) { requestFailed = true; status('Botbooru: ' + e.message, true); }
     finally {
       state.loading = false;
       var sentinel = document.getElementById('bbl-sentinel');
       if (scrollObserver && sentinel && state.hasMore && !requestFailed) {
-        scrollObserver.unobserve(sentinel);
-        requestAnimationFrame(function(){ if (sentinel.isConnected) scrollObserver.observe(sentinel); });
+        var dateMode = state.timeWindow === 'specific';
+        var hasDateMatches = dateMode && state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);});
+        var continueDateScan = dateMode && !hasDateMatches && dateScanPages < 9;
+        if (dateMode && !hasDateMatches) dateScanPages++;
+        if (dateMode && !hasDateMatches && !continueDateScan) {
+          status('No matches in the last ' + (dateScanPages * 30) + ' uploads. Tap below to search further back.', true);
+          sentinel.textContent = 'Tap to search older uploads…';
+        } else {
+          if (hasDateMatches) dateScanPages = 0;
+          scrollObserver.unobserve(sentinel);
+          requestAnimationFrame(function(){ if (sentinel.isConnected) scrollObserver.observe(sentinel); });
+        }
       }
     }
   }
@@ -711,8 +722,9 @@ import { processDroppedFiles } from '../../../../script.js';
     }
     sentinel.setAttribute('role','button');
     sentinel.setAttribute('tabindex','0');
-    sentinel.addEventListener('click', function(){ if (state.hasMore) search(false); });
-    sentinel.addEventListener('keydown', function(e){ if ((e.key === 'Enter' || e.key === ' ') && state.hasMore) { e.preventDefault(); search(false); } });
+    function loadNextFromSentinel(){ if (!state.hasMore || state.loading) return; if (state.timeWindow === 'specific') { dateScanPages = 0; lastAutoLoadScrollTop = -1; } search(false); }
+    sentinel.addEventListener('click', loadNextFromSentinel);
+    sentinel.addEventListener('keydown', function(e){ if ((e.key === 'Enter' || e.key === ' ') && state.hasMore) { e.preventDefault(); loadNextFromSentinel(); } });
     document.getElementById('bbl-grid').addEventListener('click', function(e){var importButton=e.target.closest('[data-import]');var previewButton=e.target.closest('[data-preview]');var id=importButton ? importButton.getAttribute('data-import') : previewButton ? previewButton.getAttribute('data-preview') : null;if(!id)return;var p=state.posts.find(function(x){return String(x.id)===id;});if(!p)return;if(importButton)importPost(p,importButton);else showPreview(p);});
 
     if (state.token) api('/auth/me').then(function(me){state.user=me;state.nsfl=me.show_nsfl===true;var t=document.getElementById('bbl-nsfl');if(t)t.checked=state.nsfl;persist();}).catch(function(){state.token='';state.user=null;state.nsfl=false;persist();var t=document.getElementById('bbl-nsfl');if(t)t.checked=false;});
