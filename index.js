@@ -5,6 +5,7 @@ import { processDroppedFiles } from '../../../../script.js';
   var BASE = 'https://botbooru.com';
   var KEY = 'botbooru-library-v1';
   var state = { token: '', user: null, posts: [], query: '', sort: 'latest', nsfw: false, nsfl: false, offset: 0, loading: false };
+  var importingIds = new Set();
   try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; } catch (_) {}
   function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
@@ -34,9 +35,23 @@ import { processDroppedFiles } from '../../../../script.js';
     try { var d = await api('/auth/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({username:u,password:p}).toString() }); state.token = d.access_token || d.token || ''; if (!state.token) throw new Error('No access token returned'); state.user = await api('/auth/me'); persist(); s.textContent = 'Signed in as ' + (state.user.username || u); document.getElementById('bbl-pass').value = ''; search(true); }
     catch(e) { state.token = ''; persist(); s.textContent = 'Login failed: ' + e.message; }
   }
-  async function importPost(p) {
-    try { var host = window.__TAURITAVERN__; if (!host || !host.api || !host.api.characterCards || !host.api.characterCards.stageFromUrl) throw new Error('TauriTavern import API unavailable'); var staged = await host.api.characterCards.stageFromUrl(BASE + '/download/png/' + encodeURIComponent(p.id)); await processDroppedFiles([staged]); status('Imported ' + (p.character_name || p.id)); }
-    catch(e) { status('Import failed: ' + e.message, true); }
+  async function importPost(p, button) {
+    var id = String(p.id);
+    if (importingIds.has(id)) return;
+    importingIds.add(id);
+    if (button) { button.disabled = true; button.textContent = 'Importing…'; }
+    try {
+      var host = window.__TAURITAVERN__;
+      if (!host || !host.api || !host.api.characterCards || !host.api.characterCards.stageFromUrl) throw new Error('TauriTavern import API unavailable');
+      var staged = await host.api.characterCards.stageFromUrl(BASE + '/download/png/' + encodeURIComponent(p.id));
+      await processDroppedFiles([staged]);
+      status('Imported ' + (p.character_name || p.id));
+    } catch(e) {
+      status('Import failed: ' + e.message, true);
+    } finally {
+      importingIds.delete(id);
+      if (button) { button.disabled = false; button.textContent = 'Import'; }
+    }
   }
   function boot() {
     if (document.getElementById('bbl-launch')) return;
@@ -54,7 +69,7 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-signin').onclick = login; document.getElementById('bbl-logout').onclick = function(){state.token='';state.user=null;persist();document.getElementById('bbl-login-status').textContent='Logged out';};
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value;state.sort=document.getElementById('bbl-sort').value;search(true);};
     document.getElementById('bbl-more').onclick = function(){search(false);};
-    document.getElementById('bbl-grid').addEventListener('click', function(e){var id=e.target.getAttribute('data-import') || e.target.getAttribute('data-preview'); if(!id)return; var p=state.posts.find(function(x){return String(x.id)===id;}); if(p && e.target.hasAttribute('data-import')) importPost(p); else if(p) { var w=window.open(BASE+'/character/'+encodeURIComponent(id),'_blank','noopener'); }});
+    document.getElementById('bbl-grid').addEventListener('click', function(e){var id=e.target.getAttribute('data-import') || e.target.getAttribute('data-preview'); if(!id)return; var p=state.posts.find(function(x){return String(x.id)===id;}); if(p && e.target.hasAttribute('data-import')) importPost(p, e.target); else if(p) { var w=window.open(BASE+'/character/'+encodeURIComponent(id),'_blank','noopener'); }});
     document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;}; document.getElementById('bbl-nsfl').onchange = function(){state.nsfl=this.checked;};
     if (state.token) api('/auth/me').then(function(me){state.user=me;}).catch(function(){state.token='';persist();});
   }
