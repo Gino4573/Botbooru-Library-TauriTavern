@@ -1392,7 +1392,7 @@ import { processDroppedFiles } from '../../../../script.js';
           // shorter than the scroll viewport and the sentinel remains visible.
           // Never auto-fetch in that state: require an explicit tap to scan older
           // pages. Once matching cards exist, normal scroll pagination resumes.
-          var hasVisibleDateMatches = state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p);});
+          var hasVisibleDateMatches = state.posts.some(function(p){return passesBlacklist(p) && passesTagQuery(p) && passesDateRange(p) && passesImportedFilter(p);});
           if (!hasVisibleDateMatches) return;
           var currentScrollTop = panel.scrollTop;
           if (lastAutoLoadScrollTop >= 0 && currentScrollTop <= lastAutoLoadScrollTop) return;
