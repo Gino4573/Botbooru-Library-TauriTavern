@@ -386,7 +386,7 @@ import { processDroppedFiles } from '../../../../script.js';
           function distance(a, b) { var x=a.x-b.x, y=a.y-b.y; return Math.sqrt(x*x+y*y); }
           function midpoint(a, b) { return {x:(a.x+b.x)/2,y:(a.y+b.y)/2}; }
           function paintZoom() { zoomImg.style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + scale + ')'; }
-          function resetZoom() { scale=1; panX=0; panY=0; paintZoom(); }
+          function resetZoom() { scale=1; panX=0; panY=0; paintZoom(); }\n          zoom._resetZoom = resetZoom;
           zoom.addEventListener('pointerdown', function(ev) {
             if (ev.target.classList.contains('bb-image-zoom-close')) return;
             zoom.setPointerCapture(ev.pointerId);
@@ -434,7 +434,7 @@ import { processDroppedFiles } from '../../../../script.js';
         var activeZoomImg = zoom.querySelector('img');
         activeZoomImg.src = image.currentSrc || image.src;
         activeZoomImg.alt = image.alt || 'Character image';
-        activeZoomImg.style.transform = 'translate(0px,0px) scale(1)';
+        if (zoom._resetZoom) zoom._resetZoom();\n        activeZoomImg.style.transform = 'translate(0px,0px) scale(1)';
         zoom.classList.add('bb-image-zoom-open');
       };
       profileArt.addEventListener('click', function(){ openImageZoom(profileArt); });
