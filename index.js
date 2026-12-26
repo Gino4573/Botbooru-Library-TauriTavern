@@ -6,8 +6,8 @@ import { processDroppedFiles } from '../../../../script.js';
   var KEY = 'botbooru-library-v1';
   var state = { token: '', user: null, posts: [], query: '', sort: 'latest', nsfw: false, nsfl: false, offset: 0, loading: false };
   var importingIds = new Set();
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; } catch (_) {}
-  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw })); } catch (_) {} }
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); state.token = saved.token || ''; state.nsfw = saved.nsfw === true; state.nsfl = saved.nsfl === true; } catch (_) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify({ token: state.token, nsfw: state.nsfw, nsfl: state.nsfl })); } catch (_) {} }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]); }); }
   async function api(path, options) {
     options = options || {}; var headers = new Headers(options.headers || {}); headers.set('Accept', 'application/json');
@@ -32,8 +32,38 @@ import { processDroppedFiles } from '../../../../script.js';
   async function login() {
     var u = document.getElementById('bbl-user').value.trim(), p = document.getElementById('bbl-pass').value, s = document.getElementById('bbl-login-status');
     if (!u || !p) { s.textContent = 'Enter username and password.'; return; } s.textContent = 'Signing in…';
-    try { var d = await api('/auth/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({username:u,password:p}).toString() }); state.token = d.access_token || d.token || ''; if (!state.token) throw new Error('No access token returned'); state.user = await api('/auth/me'); persist(); s.textContent = 'Signed in as ' + (state.user.username || u); document.getElementById('bbl-pass').value = ''; search(true); }
+    try { var d = await api('/auth/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({username:u,password:p}).toString() }); state.token = d.access_token || d.token || ''; if (!state.token) throw new Error('No access token returned'); state.user = await api('/auth/me'); state.nsfl = state.user.show_nsfl === true; persist(); var nsflToggle = document.getElementById('bbl-nsfl'); if (nsflToggle) nsflToggle.checked = state.nsfl; s.textContent = 'Signed in as ' + (state.user.username || u); document.getElementById('bbl-pass').value = ''; search(true); }
     catch(e) { state.token = ''; persist(); s.textContent = 'Login failed: ' + e.message; }
+  }
+  async function setNsfl(enabled) {
+    var toggle = document.getElementById('bbl-nsfl');
+    if (!state.token) {
+      state.nsfl = false;
+      if (toggle) toggle.checked = false;
+      status('Login to Botbooru to change the NSFL account setting.', true);
+      return;
+    }
+    if (toggle) toggle.disabled = true;
+    status('Updating Botbooru NSFL setting…');
+    try {
+      var me = await api('/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ show_nsfl: !!enabled })
+      });
+      if (me.show_nsfl !== !!enabled) throw new Error('Botbooru did not confirm the NSFL setting');
+      state.nsfl = !!enabled;
+      state.user = me;
+      persist();
+      status('NSFL ' + (enabled ? 'enabled' : 'disabled') + ' on your Botbooru account.');
+      search(true);
+    } catch (e) {
+      state.nsfl = !enabled;
+      if (toggle) toggle.checked = state.nsfl;
+      status('Could not update NSFL: ' + e.message, true);
+    } finally {
+      if (toggle) toggle.disabled = false;
+    }
   }
   async function importPost(p, button) {
     var id = String(p.id);
@@ -70,8 +100,8 @@ import { processDroppedFiles } from '../../../../script.js';
     document.getElementById('bbl-search').onclick = function(){state.query=document.getElementById('bbl-query').value;state.sort=document.getElementById('bbl-sort').value;search(true);};
     document.getElementById('bbl-more').onclick = function(){search(false);};
     document.getElementById('bbl-grid').addEventListener('click', function(e){var id=e.target.getAttribute('data-import') || e.target.getAttribute('data-preview'); if(!id)return; var p=state.posts.find(function(x){return String(x.id)===id;}); if(p && e.target.hasAttribute('data-import')) importPost(p, e.target); else if(p) { var w=window.open(BASE+'/character/'+encodeURIComponent(id),'_blank','noopener'); }});
-    document.getElementById('bbl-nsfw').checked = state.nsfw; document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);}; document.getElementById('bbl-nsfl').onchange = function(){state.nsfl=this.checked;status('NSFL filter is not connected yet.');};
-    if (state.token) api('/auth/me').then(function(me){state.user=me;}).catch(function(){state.token='';persist();});
+    document.getElementById('bbl-nsfw').checked = state.nsfw; document.getElementById('bbl-nsfw').onchange = function(){state.nsfw=this.checked;persist();search(true);}; document.getElementById('bbl-nsfl').checked = state.nsfl; document.getElementById('bbl-nsfl').onchange = function(){setNsfl(this.checked);};
+    if (state.token) api('/auth/me').then(function(me){state.user=me;state.nsfl=me.show_nsfl===true;var t=document.getElementById('bbl-nsfl');if(t)t.checked=state.nsfl;persist();}).catch(function(){state.token='';state.user=null;state.nsfl=false;persist();var t=document.getElementById('bbl-nsfl');if(t)t.checked=false;});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
