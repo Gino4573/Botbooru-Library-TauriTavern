@@ -80,6 +80,23 @@ import { processDroppedFiles } from '../../../../script.js';
     }
     return null;
   }
+  function renderDetailText(value) {
+    var source = String(value || '');
+    var images = [];
+    // Support standard Markdown images and Botbooru's escaped/nested link form.
+    source = source.replace(/!\\[([^\\]]*)\\]\\s*\\?\\(\\s*(?:\\[)?(https?:\\/\\/[^\\s)\\]]+)(?:\\]\\((https?:\\/\\/[^)\\s]+)\\))?\\s*\\?\\)/gi, function(match, alt, firstUrl, linkedUrl) {
+      var url = linkedUrl || firstUrl;
+      if (!/^https?:\\/\\//i.test(url)) return match;
+      var index = images.length;
+      images.push('<img class="bb-detail-image" src="' + esc(url) + '" alt="' + esc(alt || 'Embedded image') + '" loading="lazy" referrerpolicy="no-referrer">');
+      return '__BB_EMBEDDED_IMAGE_' + index + '__';
+    });
+    var safe = esc(source);
+    images.forEach(function(html, index) {
+      safe = safe.replace('__BB_EMBEDDED_IMAGE_' + index + '__', html);
+    });
+    return safe;
+  }
   function detailValue(data, keys) {
     for (var i = 0; i < keys.length; i++) {
       var value = data && data[keys[i]];
@@ -135,7 +152,7 @@ import { processDroppedFiles } from '../../../../script.js';
     var fieldsHtml = fields.map(function(field) {
       var count = estimateTokens(field.value);
       return '<section class="bb-detail-field"><header><strong>' + esc(field.label) + '</strong><span class="bb-token-count">' + count.toLocaleString() + ' tokens · ' + String(field.value || '').length.toLocaleString() + ' chars</span></header>' +
-        (field.value ? '<div class="bb-detail-text">' + esc(field.value) + '</div>' : '<p class="bb-preview-muted">Not provided in the available card data.</p>') + '</section>';
+        (field.value ? '<div class="bb-detail-text">' + renderDetailText(field.value) + '</div>' : '<p class="bb-preview-muted">Not provided in the available card data.</p>') + '</section>';
     }).join('');
     modal.innerHTML = '<section class="bb-preview-dialog" role="dialog" aria-modal="true" aria-label="Character details">' +
       '<header class="bb-preview-head"><div class="bb-preview-title"><h2>' + esc(name) + '</h2>' + (uploader ? '<div class="bb-creator-byline">Uploaded by <strong>' + esc(uploader) + '</strong></div>' : '<div class="bb-creator-byline bb-preview-muted">Uploader not listed</div>') + '</div><button class="bb-btn" data-preview-close>Close</button></header>' +
