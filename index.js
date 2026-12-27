@@ -1342,6 +1342,7 @@ import { processDroppedFiles } from '../../../../script.js';
       timeEl.disabled = uploaderMode;
       document.getElementById('bbl-date-range').classList.toggle('bb-hidden', state.timeWindow !== 'specific');
     }
+    if (state.searchMode === 'lorebooks') { state.timeWindow='all'; state.dateFrom=''; state.dateTo=''; document.getElementById('bbl-time-window').value='all'; }
     syncSortControls();
     document.getElementById('bbl-search-mode').value = state.searchMode;
     document.getElementById('bbl-query').placeholder = state.searchMode === 'uploader' ? 'Username, profile URL or uploader ID' : state.searchMode === 'tags' ? 'Enter tags separated by spaces' : state.searchMode === 'lorebooks' ? 'Search name, entries, writer:name, -exclude...' : 'Search characters and text';
@@ -1352,6 +1353,7 @@ import { processDroppedFiles } from '../../../../script.js';
       var queryInput = document.getElementById('bbl-query');
       var currentQuery = queryInput.value.trim();
       state.searchMode=this.value;
+      if (state.searchMode === 'lorebooks') { state.timeWindow='all'; document.getElementById('bbl-time-window').value='all'; state.dateFrom=''; state.dateTo=''; }
       state.query=currentQuery;
       state.uploader=state.searchMode==='uploader'?currentQuery:'';
       state.uploaderName='';
