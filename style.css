@@ -143,3 +143,20 @@
 #bbl-overlay .bb-history-item span{font-size:.78rem;color:var(--muted)}
 
 @media(max-width:420px){#bbl-overlay .bb-card-actions{grid-template-columns:1fr}#bbl-overlay .bb-card-actions .bb-btn{min-height:36px}}
+
+/* Dedicated Botbooru Lorebooks gallery */
+#bbl-overlay .bb-seg{grid-template-columns:repeat(4,minmax(0,1fr))}
+#bbl-overlay .bb-lorebook-image{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;background:var(--raise)}
+#bbl-overlay .bb-lorebook-image img{width:100%;height:100%;object-fit:cover}
+#bbl-overlay .bb-lorebook-placeholder{font-size:3.2rem;opacity:.8}
+#bbl-overlay .bb-lorebook-tagline{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:0 10px;margin-top:6px;color:var(--muted);font-size:.78rem}
+#bbl-overlay .bb-lorebook-meta{display:block;padding:6px 10px 0;color:var(--muted);font-size:.75rem}
+#bbl-overlay .bb-lorebook-card .bb-card-actions{grid-template-columns:1fr}
+#bbl-overlay .bb-lorebook-card .bb-card-actions a{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;font-size:.8rem;min-height:38px}
+#bbl-overlay .bb-lorebook-dialog{width:min(720px,100%);max-height:94%;display:flex;flex-direction:column;gap:10px}
+#bbl-overlay .bb-lorebook-dialog>p{margin:0}
+#bbl-overlay .bb-lorebook-entries{min-height:0;overflow-y:auto;display:grid;gap:7px}
+#bbl-overlay .bb-lorebook-entry{padding:10px 12px;border-radius:10px;background:var(--bg);overflow-wrap:anywhere}
+#bbl-overlay .bb-lorebook-entry summary{font-weight:600;cursor:pointer}
+#bbl-overlay .bb-lorebook-entry div{padding-top:8px;white-space:pre-wrap;line-height:1.5;font-size:.85rem}
+#bbl-overlay .bb-lorebook-dialog>a{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}
